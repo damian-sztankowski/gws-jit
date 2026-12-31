@@ -75,16 +75,24 @@ Managed Service Providers (MSPs) and multi-domain enterprises can isolate second
 
 ---
 
-## Access Reviews & Drift Remediation
+## Access Reviews, Orphan Account Attestation & Scheduled PAM Governance
 
-To satisfy **SOC 2 Type II** and **ISO/IEC 27001** access recertification controls, every group policy tracks `lastCertifiedAt`, `lastCertifiedBy`, and `attestationDueAt`.
+To satisfy **SOC 2 Type II**, **ISO/IEC 27001**, and **EU DORA / NIS2** access governance controls, the portal combines continuous **Orphaned Account Attestation** with **Scheduled PAM Grants** in one standardized package:
 
-1. Navigate to **Governance / Policies & Spaces → Access reviews**.
-2. Click **Certify** on any global or Space group policy to execute live directory reconciliation:
-   * Paginates `admin.members.list` across the Google Workspace group.
-   * Cross-references live directory members against active JIT leases in the database.
-   * Flags any unauthorized standing member (**orphaned access**) bypassing JIT governance and dispatches a security webhook warning.
-3. Click **Remove** next to any flagged orphaned member to invoke one-click `Directory.Members.delete()` remediation (`REMEDIATE_ORPHANED_ACCESS`).
+### Scheduled & Recurring PAM Grants
+
+1. **Scheduled One-Time Grants:** In **Overview → Request access**, select **Scheduled PAM**, pick a date/time and explicit IANA timezone (DST-aware with UTC execution preview), and submit for peer/quorum review. Approved grants enter `SCHEDULED` status until window start.
+2. **Recurring PAM Schedules:** In the **Schedules** workspace, define `DAILY`, `WEEKLY`, or `MONTHLY` UTC maintenance windows bounded by `maxRecurringSpanDays`. The scheduler automatically materializes and activates each window after running pre-activation safety checks (verifying policy validity, ABAC tags, and confirming the Workspace user is not suspended/archived).
+
+### Orphaned Account Attestation Campaigns & Conversion to Scheduled PAM
+
+1. Navigate to **Attestation** (`ADMIN` / `AUDITOR`) and click **Run attestation sweep** (or rely on automated Cloud Scheduler sweeps via `/api/internal/cron/attest`).
+2. Every sweep reconciles live Google Workspace group memberships against active PAM grants, active waivers, and optional read-only Directory user profiles (`admin.directory.user.readonly`), persisting findings classified as `STANDING_BYPASS`, `SUSPENDED_ACCOUNT`, `STALE_ACCOUNT`, `UNMAPPED_IDENTITY`, or `WAIVER_EXPIRED`.
+3. Resolve open findings using three governed paths:
+   * **Convert to PAM:** Immediately strips standing Workspace membership and replaces it with a governed **Scheduled PAM Grant** or **Recurring PAM Schedule** (blocked for `SUSPENDED_ACCOUNT`).
+   * **Waive:** Records a time-bound exception up to `maxWaiverDays` (automatically re-opened on expiry; blocked for `SUSPENDED_ACCOUNT`).
+   * **Remove / Auto-Remediate:** Immediately removes the member via `Directory.Members.delete()`, or enable `autoRemediateSuspended` / `autoRemediateOverdueOrphans` via a Compliance Profile preset (`SOC2_TYPE2`, `ISO27001`, `DORA_NIS2`).
+4. Click **Evidence JSON** or **Findings CSV** to download an auditor-ready Compliance Evidence Bundle sealed with a `SHA-256` integrity digest (verifiable offline via `npm run pam-pack -- verify-evidence <file>`).
 
 ---
 
@@ -103,12 +111,23 @@ To satisfy **SOC 2 Type II** and **ISO/IEC 27001** access recertification contro
 
 | Endpoint | Method | Role Guard | Description |
 | :--- | :--- | :--- | :--- |
-| `/healthz` | `GET` | Public Probe | Container liveness & readiness probe (`200 OK`). |
-| `/api/events` | `GET` | Authenticated | Server-Sent Events (SSE) stream for real-time state updates. |
+| `/healthz` | `GET` | Public Probe | Container liveness probe (`200 OK`). |
+| `/readyz` | `GET` | Public Probe | Container readiness probe (verifies database & IAP config). |
+| `/api/auth/status` | `GET` | Public | Returns active authentication mode (`LOCAL` / `IAP`) and dev bootstrap hint flag. |
+| `/api/events` | `GET` | Authenticated (`Authorization` / IAP) | Tenant-scoped Server-Sent Events (SSE) stream for real-time state updates. |
 | `/api/requests` | `GET` / `POST` | Auth / `REQUESTER+` | List scoped leases or submit standard / break-glass requests. |
 | `/api/requests/:id/approve` | `POST` | `APPROVER`, `ADMIN` | Record peer approval (enforces self-approval block & 2-peer quorum). |
 | `/api/requests/:id/deny` | `POST` | `APPROVER`, `ADMIN` | Reject pending request with optional audit review note. |
 | `/api/requests/:id/extend` | `POST` | Owner, `ADMIN` | Extend active non-break-glass lease by `+30m` (max 2x). |
+| `/api/requests/:id/cancel` | `POST` | Owner, `APPROVER+` | Cancel a `PENDING` or `SCHEDULED` PAM grant prior to activation. |
 | `/api/requests/:id/revoke` | `POST` | Owner, `APPROVER+` | Strip directory membership immediately ahead of TTL expiry. |
-| `/api/internal/cron/expire` | `POST` | `X-Cron-Secret` / `ADMIN` | Cloud Scheduler trigger for deterministic multi-instance expiry. |
+| `/api/schedules` | `GET` / `POST` | Auth / `REQUESTER+` | List or create recurring `DAILY`/`WEEKLY`/`MONTHLY` PAM schedules. |
+| `/api/schedules/:id/{approve,deny,pause,resume,revoke}` | `POST` | `APPROVER+` / Owner | Manage recurring PAM schedule custody quorum and lifecycle state. |
+| `/api/attestation/overview` | `GET` | `ADMIN`, `AUDITOR` | Return persistent orphan attestation KPIs, findings, and sweep campaigns. |
+| `/api/attestation/sweep` | `POST` | `ADMIN` | Trigger an immediate orphan account attestation sweep. |
+| `/api/attestation/findings/:id/{remediate,waive,convert-to-pam}` | `POST` | `ADMIN` | Remediate, certify a time-bound waiver, or convert a standing orphan to Scheduled PAM. |
+| `/api/governance/{presets,pack,pack/apply,evidence}` | `GET` / `POST` | `ADMIN`, `AUDITOR` | Export/apply Policy-as-Code `PamGovernancePack` and SHA-256 Compliance Evidence Bundles. |
+| `/api/internal/cron/pam-tick` | `POST` | `X-Cron-Secret` / `ADMIN` | Cloud Scheduler trigger activating scheduled/recurring PAM grants and revoking expired leases. |
+| `/api/internal/cron/attest` | `POST` | `X-Cron-Secret` / `ADMIN` | Cloud Scheduler trigger executing periodic Orphaned Account Attestation sweeps. |
+| `/api/internal/cron/expire` | `POST` | `X-Cron-Secret` / `ADMIN` | Legacy-compatible Cloud Scheduler endpoint invoking scheduled PAM tick & expiry revocation. |
 | `/api/logs/export` | `GET` | `ADMIN`, `AUDITOR` | Download formula-sanitized RFC-4180 compliance audit CSV. |

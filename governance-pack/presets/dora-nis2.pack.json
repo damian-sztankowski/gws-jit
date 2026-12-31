@@ -1,0 +1,60 @@
+{
+  "apiVersion": "gws-jit.pam/v1",
+  "kind": "PamGovernancePack",
+  "metadata": {
+    "name": "dora-nis2-strict",
+    "version": "1.0.0",
+    "complianceProfile": "DORA_NIS2",
+    "description": "Strict EU DORA / NIS2 zero-standing-privilege pack: 6h orphan sweeps, 30d stale threshold, 24h SLA auto-remediation, and tightly bounded scheduled PAM grants."
+  },
+  "spec": {
+    "attestationIntervalDays": 30,
+    "eligibleAttributes": ["oncall", "cdt", "security", "readonly"],
+    "governance": {
+      "complianceProfile": "DORA_NIS2",
+      "sweepIntervalHours": 6,
+      "staleAccountDays": 30,
+      "remediationGraceHours": 24,
+      "autoRemediateSuspended": true,
+      "autoRemediateOverdueOrphans": true,
+      "maxWaiverDays": 14,
+      "maxScheduledLeadDays": 14,
+      "maxRecurringSpanDays": 30,
+      "protectedPrincipals": ["superadmin@company.com"]
+    },
+    "globalGroupPolicies": [
+      {
+        "groupEmail": "gws-super-admins@company.com",
+        "requiredAttributes": ["security"],
+        "autoApproval": false,
+        "maxDurationMinutes": 60,
+        "requiredApprovals": 2,
+        "allowBreakGlass": true
+      },
+      {
+        "groupEmail": "gws-user-admins@company.com",
+        "requiredAttributes": ["oncall"],
+        "autoApproval": false,
+        "maxDurationMinutes": 60,
+        "requiredApprovals": 2,
+        "allowBreakGlass": false
+      },
+      {
+        "groupEmail": "gws-billing-leads@company.com",
+        "requiredAttributes": ["readonly"],
+        "autoApproval": false,
+        "maxDurationMinutes": 60,
+        "requiredApprovals": 1,
+        "allowBreakGlass": false
+      },
+      {
+        "groupEmail": "gws-security-ops@company.com",
+        "requiredAttributes": ["cdt", "security"],
+        "autoApproval": false,
+        "maxDurationMinutes": 60,
+        "requiredApprovals": 2,
+        "allowBreakGlass": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+# Production Terraform Variables Template for GWS JIT + Orphan Attestation & Scheduled PAM
+# Copy to terraform.tfvars (never commit secrets) and apply with: terraform init && terraform apply
+
+project_id      = "your-gcp-project-id"
+region          = "europe-central2"
+container_image = "europe-central2-docker.pkg.dev/your-gcp-project-id/gws-jit-repo/gws-jit-portal:latest"
+domain_name     = "jit.yourcompany.com"
+
+# Set after first apply using output `iap_audience_expected`
+iap_audience = ""
+
+# Optional: Declarative IAP OAuth2 Client credentials
+iap_oauth2_client_id     = ""
+iap_oauth2_client_secret = ""
+
+# Generate with: openssl rand -hex 32
+cron_secret_value = "replace-with-at-least-32-chars-high-entropy-secret"
+
+# Orphaned Account Attestation sweep cadence (UTC cron):
+#   DORA/NIS2: "0 */6 * * *" (every 6 hours)
+#   SOC2/ISO27001: "0 */12 * * *" (every 12 hours)
+orphan_attestation_schedule = "0 */6 * * *"

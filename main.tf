@@ -50,14 +50,29 @@ variable "iap_oauth2_client_secret" {
 }
 
 variable "cron_secret_value" {
-  description = "Shared high-entropy secret for authenticating Cloud Scheduler expiration triggers"
+  description = "Shared high-entropy secret for authenticating Cloud Scheduler expiration triggers (minimum 32 characters)"
   type        = string
   sensitive   = true
+
+  validation {
+    condition     = length(var.cron_secret_value) >= 32
+    error_message = "cron_secret_value must be at least 32 characters of high-entropy random data."
+  }
+}
+
+variable "orphan_attestation_schedule" {
+  description = "Cron schedule (UTC) for automated Orphaned Account Attestation sweeps (default: every 6 hours)"
+  type        = string
+  default     = "0 */6 * * *"
 }
 
 provider "google" {
   project = var.project_id
   region  = var.region
+}
+
+data "google_project" "current" {
+  project_id = var.project_id
 }
 
 # 1. Least-Privilege Dedicated Service Account for Cloud Run Runtime
@@ -322,17 +337,18 @@ resource "google_compute_global_forwarding_rule" "jit_forwarding_rule" {
   ip_address            = google_compute_global_address.jit_ip.id
 }
 
-# 6. Cloud Scheduler Job for Deterministic Auto-Revocation (Routed via HTTPS LB + IAP OIDC + Cron Secret)
+# 6. Cloud Scheduler Jobs for Deterministic PAM Grant Lifecycle & Orphan Account Attestation
 resource "google_cloud_scheduler_job" "jit_expire_cron" {
   name             = "gws-jit-expire-scheduler"
-  description      = "Triggers JIT group membership expiration check every minute via HTTPS Load Balancer"
+  region           = var.region
+  description      = "Activates scheduled/recurring PAM grants and revokes expired leases every minute via HTTPS Load Balancer"
   schedule         = "* * * * *"
   time_zone        = "Etc/UTC"
   attempt_deadline = "30s"
 
   http_target {
     http_method = "POST"
-    uri         = "https://${var.domain_name}/api/internal/cron/expire"
+    uri         = "https://${var.domain_name}/api/internal/cron/pam-tick"
 
     headers = {
       "X-Cron-Secret" = var.cron_secret_value
@@ -343,4 +359,75 @@ resource "google_cloud_scheduler_job" "jit_expire_cron" {
       audience              = var.iap_oauth2_client_id != "" ? var.iap_oauth2_client_id : "https://${var.domain_name}"
     }
   }
+
+  depends_on = [
+    google_compute_global_forwarding_rule.jit_forwarding_rule,
+    google_iap_web_backend_service_iam_member.scheduler_iap_accessor
+  ]
+}
+
+resource "google_cloud_scheduler_job" "orphan_attestation_cron" {
+  name             = "gws-jit-orphan-attestation-scheduler"
+  region           = var.region
+  description      = "Runs scheduled Orphaned Account Attestation sweeps and SLA policy enforcement via HTTPS Load Balancer"
+  schedule         = var.orphan_attestation_schedule
+  time_zone        = "Etc/UTC"
+  attempt_deadline = "120s"
+
+  http_target {
+    http_method = "POST"
+    uri         = "https://${var.domain_name}/api/internal/cron/attest"
+
+    headers = {
+      "X-Cron-Secret" = var.cron_secret_value
+    }
+
+    oidc_token {
+      service_account_email = google_service_account.jit_portal_sa.email
+      audience              = var.iap_oauth2_client_id != "" ? var.iap_oauth2_client_id : "https://${var.domain_name}"
+    }
+  }
+
+  depends_on = [
+    google_compute_global_forwarding_rule.jit_forwarding_rule,
+    google_iap_web_backend_service_iam_member.scheduler_iap_accessor
+  ]
+}
+
+# ==========================================
+# Deployment Outputs
+# ==========================================
+output "load_balancer_ip" {
+  description = "Static IPv4 address to point your custom domain DNS A-record at"
+  value       = google_compute_global_address.jit_ip.address
+}
+
+output "cloud_run_service_url" {
+  description = "Internal Cloud Run service URL (accessible only via the HTTPS Load Balancer)"
+  value       = google_cloud_run_v2_service.jit_portal.uri
+}
+
+output "iap_audience_expected" {
+  description = "JWT audience string to pass as var.iap_audience for cryptographic IAP verification"
+  value       = "/projects/${data.google_project.current.number}/global/backendServices/${google_compute_backend_service.jit_backend.generated_id}"
+}
+
+output "runtime_service_account_email" {
+  description = "Cloud Run runtime service account email (configure as Delegation SA for keyless DWD)"
+  value       = google_service_account.jit_portal_sa.email
+}
+
+output "dwd_service_account_client_id" {
+  description = "Numeric Unique Client ID to authorize in Google Workspace Admin Console Domain-Wide Delegation"
+  value       = google_service_account.jit_portal_sa.unique_id
+}
+
+output "pam_scheduler_job_name" {
+  description = "Cloud Scheduler job triggering scheduled PAM grant activation & lease revocation"
+  value       = google_cloud_scheduler_job.jit_expire_cron.name
+}
+
+output "orphan_attestation_job_name" {
+  description = "Cloud Scheduler job triggering periodic Orphaned Account Attestation sweeps"
+  value       = google_cloud_scheduler_job.orphan_attestation_cron.name
 }

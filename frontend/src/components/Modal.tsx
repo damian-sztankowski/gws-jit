@@ -1,4 +1,4 @@
-import { useEffect, useRef, ReactNode } from 'react';
+import { useEffect, useId, useRef, ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -21,6 +21,9 @@ export function Modal({
   footer
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedOutsideRef = useRef(false);
+  const titleId = useId();
+  const descId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -33,10 +36,25 @@ export function Modal({
     }
   }, [open]);
 
-  const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
-    if (e.target === dialogRef.current) {
+  // Fallback light-dismiss for browsers without native <dialog closedby="any">
+  const isPointerOutside = (e: React.PointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const dialog = dialogRef.current;
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+    pressedOutsideRef.current = isPointerOutside(e, dialog);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const dialog = dialogRef.current;
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+    if (pressedOutsideRef.current && isPointerOutside(e, dialog)) {
       onClose();
     }
+    pressedOutsideRef.current = false;
   };
 
   if (!open) return null;
@@ -46,17 +64,30 @@ export function Modal({
       ref={dialogRef}
       className="ui-dialog"
       style={{ maxWidth }}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
+      {...({ closedby: 'any' } as Record<string, string>)}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
-      onClick={handleBackdropClick}
+      onClose={() => {
+        onClose();
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
     >
       <div className="ui-dialog-surface">
         <div className="ui-dialog-header">
           <div>
-            <h3 className="ui-dialog-title">{title}</h3>
-            {description && <p className="ui-dialog-desc">{description}</p>}
+            <h1 id={titleId} className="ui-dialog-title">
+              {title}
+            </h1>
+            {description && (
+              <p id={descId} className="ui-dialog-desc">
+                {description}
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -101,7 +132,12 @@ export function ConfirmDialog({
       maxWidth="420px"
       footer={
         <>
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onCancel}
+            autoFocus={tone === 'danger'}
+          >
             Cancel
           </button>
           <button
@@ -116,5 +152,88 @@ export function ConfirmDialog({
     >
       <p className="text-body">{message}</p>
     </Modal>
+  );
+}
+
+interface DrawerProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}
+
+export function Drawer({ open, onClose, title, description, children }: DrawerProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedOutsideRef = useRef(false);
+  const titleId = useId();
+  const descId = useId();
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  const isPointerOutside = (e: React.PointerEvent<HTMLDialogElement>, dialog: HTMLDialogElement) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+
+  if (!open) return null;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="ui-drawer"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={onClose}
+      onPointerDown={(e) => {
+        const d = dialogRef.current;
+        if (!d || 'closedBy' in HTMLDialogElement.prototype) return;
+        pressedOutsideRef.current = isPointerOutside(e, d);
+      }}
+      onPointerUp={(e) => {
+        const d = dialogRef.current;
+        if (!d || 'closedBy' in HTMLDialogElement.prototype) return;
+        if (pressedOutsideRef.current && isPointerOutside(e, d)) onClose();
+        pressedOutsideRef.current = false;
+      }}
+    >
+      <div className="ui-drawer-shell">
+        <div className="ui-dialog-header">
+          <div>
+            <h1 id={titleId} className="ui-dialog-title">
+              {title}
+            </h1>
+            {description && (
+              <p id={descId} className="ui-dialog-desc">
+                {description}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            aria-label="Close drawer"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="ui-drawer-body">{children}</div>
+      </div>
+    </dialog>
   );
 }

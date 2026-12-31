@@ -49,28 +49,26 @@ function CodeFrame({ language, code }: { language: string; code: string }) {
 
 function SystemTopologyDiagram() {
   return (
-    <div className="arch-blueprint" style={{ margin: '0.75rem 0 1.25rem' }}>
+    <div className="arch-blueprint" style={{ margin: '0.5rem 0 1.25rem' }}>
       <div className="arch-blueprint-head">
-        <span className="eyebrow" style={{ color: 'var(--ink-900)' }}>
-          FIG 01 · ZERO-TRUST REFERENCE TOPOLOGY
-        </span>
-        <span className="text-mono text-muted" style={{ fontSize: '0.68rem' }}>
-          IAP + CLOUD RUN + KEYLESS DWD
+        <span>System topology</span>
+        <span className="text-mono text-muted" style={{ fontSize: '0.72rem' }}>
+          IAP · Cloud Run · Keyless DWD
         </span>
       </div>
 
       <svg
-        viewBox="0 0 820 230"
+        viewBox="0 0 820 226"
         width="100%"
         style={{ minWidth: '640px', display: 'block' }}
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="GWS JIT Zero-Trust System Topology"
+        aria-label="GWS JIT System Topology"
       >
         <defs>
           <marker
-            id="arrowSlate"
+            id="arrowNeutral"
             viewBox="0 0 10 10"
             refX="8"
             refY="5"
@@ -78,10 +76,10 @@ function SystemTopologyDiagram() {
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#64748B" />
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--svg-line)" />
           </marker>
           <marker
-            id="arrowCobalt"
+            id="arrowStrong"
             viewBox="0 0 10 10"
             refX="8"
             refY="5"
@@ -89,95 +87,91 @@ function SystemTopologyDiagram() {
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#1D4ED8" />
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--svg-stroke-strong)" />
           </marker>
         </defs>
 
-        {/* Node 1: Operator */}
-        <rect x="12" y="76" width="136" height="72" rx="6" fill="#FFFFFF" stroke="#CBD5E1" />
-        <text x="26" y="99" fill="#64748B" fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="600">
-          PRINCIPAL
+        {/* Operator */}
+        <rect x="12" y="76" width="138" height="72" rx="8" fill="var(--svg-bg)" stroke="var(--svg-stroke)" />
+        <text x="26" y="98" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="10">
+          CLIENT
         </text>
-        <text x="26" y="118" fill="#0F172A" fontFamily="Plus Jakarta Sans, sans-serif" fontSize="12" fontWeight="700">
-          Operator Console
+        <text x="26" y="118" fill="var(--svg-text)" fontFamily="Inter, sans-serif" fontSize="13" fontWeight="600">
+          Browser UI
         </text>
-        <text x="26" y="134" fill="#64748B" fontFamily="Inter, sans-serif" fontSize="10">
-          HTTPS + SSE Stream
+        <text x="26" y="135" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="11">
+          HTTPS + SSE
         </text>
 
-        {/* Connector 1 -> 2 */}
-        <line x1="148" y1="112" x2="188" y2="112" stroke="#64748B" strokeWidth="1.4" markerEnd="url(#arrowSlate)" />
+        <line x1="150" y1="112" x2="190" y2="112" stroke="var(--svg-line)" strokeWidth="1.25" markerEnd="url(#arrowNeutral)" />
 
-        {/* Node 2: Edge Perimeter */}
-        <rect x="192" y="62" width="164" height="100" rx="6" fill="#FFFFFF" stroke="#93C5FD" />
-        <rect x="192" y="62" width="164" height="22" rx="6" fill="#EFF6FF" />
-        <text x="204" y="77" fill="#1E40AF" fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="600">
-          GCP EDGE PERIMETER
+        {/* Edge */}
+        <rect x="194" y="64" width="162" height="96" rx="8" fill="var(--svg-bg)" stroke="var(--svg-stroke)" />
+        <text x="208" y="86" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="10">
+          EDGE
         </text>
-        <text x="204" y="104" fill="#0F172A" fontFamily="Plus Jakarta Sans, sans-serif" fontSize="12" fontWeight="700">
+        <text x="208" y="106" fill="var(--svg-text)" fontFamily="Inter, sans-serif" fontSize="13" fontWeight="600">
           Cloud Armor + IAP
         </text>
-        <text x="204" y="121" fill="#475569" fontFamily="Inter, sans-serif" fontSize="10">
-          OWASP WAF &amp; SSO Gate
+        <text x="208" y="124" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="11">
+          WAF &amp; Workspace SSO
         </text>
-        <text x="204" y="142" fill="#1D4ED8" fontFamily="JetBrains Mono, monospace" fontSize="9">
+        <text x="208" y="144" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="10">
           x-goog-iap-jwt
         </text>
 
-        {/* Connector 2 -> 3 */}
-        <line x1="356" y1="112" x2="398" y2="112" stroke="#1D4ED8" strokeWidth="1.5" markerEnd="url(#arrowCobalt)" />
+        <line x1="356" y1="112" x2="398" y2="112" stroke="var(--svg-stroke-strong)" strokeWidth="1.35" markerEnd="url(#arrowStrong)" />
 
-        {/* Node 3: Cloud Run Control Plane */}
-        <rect x="402" y="48" width="178" height="128" rx="6" fill="#0B1220" stroke="#1E293B" />
-        <circle cx="418" cy="66" r="3.5" fill="#10B981" />
-        <text x="428" y="69" fill="#94A3B8" fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="600">
-          CLOUD RUN SERVICE
+        {/* Engine */}
+        <rect x="402" y="48" width="178" height="128" rx="8" fill="var(--svg-subtle)" stroke="var(--svg-stroke-strong)" strokeWidth="1.25" />
+        <circle cx="418" cy="67" r="3.5" fill="var(--green-dot)" />
+        <text x="428" y="71" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="10">
+          CLOUD RUN
         </text>
-        <text x="416" y="94" fill="#FFFFFF" fontFamily="Plus Jakarta Sans, sans-serif" fontSize="13" fontWeight="700">
-          GWS JIT Engine
+        <text x="416" y="96" fill="var(--svg-text)" fontFamily="Inter, sans-serif" fontSize="13.5" fontWeight="600">
+          GWS JIT Server
         </text>
-        <text x="416" y="112" fill="#94A3B8" fontFamily="Inter, sans-serif" fontSize="10">
-          ABAC · 2-Peer Quorum
+        <text x="416" y="114" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="11">
+          JIT · Scheduled PAM
         </text>
-        <text x="416" y="128" fill="#94A3B8" fontFamily="Inter, sans-serif" fontSize="10">
-          Break-Glass · Scheduler
+        <text x="416" y="131" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="11">
+          Orphan Attestation
         </text>
-        <text x="416" y="152" fill="#60A5FA" fontFamily="JetBrains Mono, monospace" fontSize="9">
-          /api/* · /healthz
+        <text x="416" y="154" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="10">
+          /api/* · /cron/*
         </text>
 
-        {/* Connectors from Engine to Downstream Targets */}
-        <path d="M 580 78 L 614 78 L 614 42 L 636 42" stroke="#64748B" strokeWidth="1.3" markerEnd="url(#arrowSlate)" />
-        <line x1="580" y1="112" x2="636" y2="112" stroke="#1D4ED8" strokeWidth="1.5" markerEnd="url(#arrowCobalt)" />
-        <path d="M 580 146 L 614 146 L 614 184 L 636 184" stroke="#64748B" strokeWidth="1.3" strokeDasharray="3 3" markerEnd="url(#arrowSlate)" />
+        <path d="M 580 78 L 614 78 L 614 42 L 636 42" stroke="var(--svg-line)" strokeWidth="1.25" markerEnd="url(#arrowNeutral)" />
+        <line x1="580" y1="112" x2="636" y2="112" stroke="var(--svg-stroke-strong)" strokeWidth="1.35" markerEnd="url(#arrowStrong)" />
+        <path d="M 580 146 L 614 146 L 614 184 L 636 184" stroke="var(--svg-line)" strokeWidth="1.25" strokeDasharray="3 3" markerEnd="url(#arrowNeutral)" />
 
-        {/* Target A: Firestore */}
-        <rect x="640" y="14" width="168" height="56" rx="6" fill="#FFFFFF" stroke="#CBD5E1" />
-        <text x="652" y="33" fill="#64748B" fontFamily="JetBrains Mono, monospace" fontSize="8.5" fontWeight="600">
-          STATE &amp; LEDGER
+        {/* Firestore */}
+        <rect x="640" y="14" width="168" height="56" rx="8" fill="var(--svg-bg)" stroke="var(--svg-stroke)" />
+        <text x="652" y="34" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="9.5">
+          STATE &amp; LOGS
         </text>
-        <text x="652" y="51" fill="#0F172A" fontFamily="Plus Jakarta Sans, sans-serif" fontSize="11.5" fontWeight="700">
+        <text x="652" y="53" fill="var(--svg-text)" fontFamily="Inter, sans-serif" fontSize="12.5" fontWeight="600">
           Cloud Firestore
         </text>
 
-        {/* Target B: IAM Credentials + Workspace Directory */}
-        <rect x="640" y="82" width="168" height="60" rx="6" fill="#ECFDF5" stroke="#A7F3D0" />
-        <text x="652" y="101" fill="#065F46" fontFamily="JetBrains Mono, monospace" fontSize="8.5" fontWeight="600">
-          KEYLESS DWD (SIGNJWT)
+        {/* Workspace Directory */}
+        <rect x="640" y="82" width="168" height="60" rx="8" fill="var(--svg-bg)" stroke="var(--green-border)" />
+        <text x="652" y="101" fill="var(--green-fg)" fontFamily="JetBrains Mono, monospace" fontSize="9.5">
+          KEYLESS DWD
         </text>
-        <text x="652" y="119" fill="#064E3B" fontFamily="Plus Jakarta Sans, sans-serif" fontSize="11.5" fontWeight="700">
+        <text x="652" y="119" fill="var(--svg-text)" fontFamily="Inter, sans-serif" fontSize="12.5" fontWeight="600">
           Workspace Directory
         </text>
-        <text x="652" y="133" fill="#047857" fontFamily="JetBrains Mono, monospace" fontSize="8.5">
-          members.insert / delete
+        <text x="652" y="134" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="9.5">
+          groups + users.readonly
         </text>
 
-        {/* Target C: Pinned HTTPS Webhooks */}
-        <rect x="640" y="156" width="168" height="56" rx="6" fill="#FFFFFF" stroke="#CBD5E1" />
-        <text x="652" y="175" fill="#64748B" fontFamily="JetBrains Mono, monospace" fontSize="8.5" fontWeight="600">
-          DNS-PINNED EGRESS
+        {/* Webhooks */}
+        <rect x="640" y="156" width="168" height="56" rx="8" fill="var(--svg-bg)" stroke="var(--svg-stroke)" />
+        <text x="652" y="176" fill="var(--svg-muted)" fontFamily="JetBrains Mono, monospace" fontSize="9.5">
+          HTTPS ALERTS
         </text>
-        <text x="652" y="193" fill="#0F172A" fontFamily="Plus Jakarta Sans, sans-serif" fontSize="11.5" fontWeight="700">
+        <text x="652" y="195" fill="var(--svg-text)" fontFamily="Inter, sans-serif" fontSize="12.5" fontWeight="600">
           Chat / SIEM Webhooks
         </text>
       </svg>
@@ -189,11 +183,9 @@ function LeaseLifecycleDiagram() {
   return (
     <div className="arch-blueprint">
       <div className="arch-blueprint-head">
-        <span className="eyebrow" style={{ color: 'var(--ink-900)' }}>
-          FIG 02 · PRIVILEGE LEASE STATE MACHINE
-        </span>
-        <span className="text-mono text-muted" style={{ fontSize: '0.68rem' }}>
-          TRANSACTIONAL REVOCATION LOOP
+        <span>Lease lifecycle</span>
+        <span className="text-mono text-muted" style={{ fontSize: '0.72rem' }}>
+          Atomic transitions &amp; auto-expiry
         </span>
       </div>
 
@@ -204,11 +196,11 @@ function LeaseLifecycleDiagram() {
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         role="img"
-        aria-label="Privilege Lease Lifecycle State Machine"
+        aria-label="Lease Lifecycle State Machine"
       >
         <defs>
           <marker
-            id="arrowStateSlate"
+            id="arrowStateNeutral"
             viewBox="0 0 10 10"
             refX="8"
             refY="5"
@@ -216,10 +208,10 @@ function LeaseLifecycleDiagram() {
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#64748B" />
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--svg-line)" />
           </marker>
           <marker
-            id="arrowStateCobalt"
+            id="arrowStateStrong"
             viewBox="0 0 10 10"
             refX="8"
             refY="5"
@@ -227,10 +219,10 @@ function LeaseLifecycleDiagram() {
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#1D4ED8" />
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--svg-stroke-strong)" />
           </marker>
           <marker
-            id="arrowStateCrimson"
+            id="arrowStateRed"
             viewBox="0 0 10 10"
             refX="8"
             refY="5"
@@ -238,59 +230,57 @@ function LeaseLifecycleDiagram() {
             markerHeight="6"
             orient="auto-start-reverse"
           >
-            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#E11D48" />
+            <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="var(--red-dot)" />
           </marker>
         </defs>
 
-        {/* Standard Path */}
-        <rect x="14" y="24" width="142" height="46" rx="5" fill="#FFFFFF" stroke="#CBD5E1" />
-        <text x="85" y="44" textAnchor="middle" fill="#0F172A" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
+        <rect x="14" y="24" width="142" height="46" rx="6" fill="var(--svg-bg)" stroke="var(--svg-stroke)" />
+        <text x="85" y="44" textAnchor="middle" fill="var(--svg-text)" fontFamily="JetBrains Mono, monospace" fontSize="11" fontWeight="600">
           PENDING
         </text>
-        <text x="85" y="58" textAnchor="middle" fill="#64748B" fontFamily="Inter, sans-serif" fontSize="9.5">
-          ABAC Verified
+        <text x="85" y="60" textAnchor="middle" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="10.5">
+          Allowlist + ABAC
         </text>
 
-        <line x1="156" y1="47" x2="210" y2="47" stroke="#64748B" strokeWidth="1.3" markerEnd="url(#arrowStateSlate)" />
+        <line x1="156" y1="47" x2="210" y2="47" stroke="var(--svg-line)" strokeWidth="1.25" markerEnd="url(#arrowStateNeutral)" />
 
-        <rect x="214" y="24" width="162" height="46" rx="5" fill="#FFFBEB" stroke="#FDE68A" />
-        <text x="295" y="44" textAnchor="middle" fill="#92400E" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
-          QUORUM (1/1 or 2/2)
+        <rect x="214" y="24" width="162" height="46" rx="6" fill="var(--svg-bg)" stroke="var(--blue-border)" />
+        <text x="295" y="44" textAnchor="middle" fill="var(--blue-fg)" fontFamily="JetBrains Mono, monospace" fontSize="11" fontWeight="600">
+          QUORUM / SCHEDULED
         </text>
-        <text x="295" y="58" textAnchor="middle" fill="#B45309" fontFamily="Inter, sans-serif" fontSize="9.5">
-          Peer Custody Check
-        </text>
-
-        <line x1="376" y1="47" x2="434" y2="47" stroke="#1D4ED8" strokeWidth="1.4" markerEnd="url(#arrowStateCobalt)" />
-
-        <rect x="438" y="20" width="166" height="54" rx="5" fill="#ECFDF5" stroke="#A7F3D0" />
-        <text x="521" y="42" textAnchor="middle" fill="#065F46" fontFamily="JetBrains Mono, monospace" fontSize="10.5" fontWeight="700">
-          ACTIVE LEASE
-        </text>
-        <text x="521" y="58" textAnchor="middle" fill="#047857" fontFamily="JetBrains Mono, monospace" fontSize="9">
-          +30m Extend (max 2x)
+        <text x="295" y="60" textAnchor="middle" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="10.5">
+          Peer sign-off + window
         </text>
 
-        <line x1="604" y1="47" x2="658" y2="47" stroke="#64748B" strokeWidth="1.3" markerEnd="url(#arrowStateSlate)" />
+        <line x1="376" y1="47" x2="434" y2="47" stroke="var(--svg-stroke-strong)" strokeWidth="1.35" markerEnd="url(#arrowStateStrong)" />
 
-        <rect x="662" y="24" width="144" height="46" rx="5" fill="#F8FAFC" stroke="#CBD5E1" />
-        <text x="734" y="44" textAnchor="middle" fill="#334155" fontFamily="JetBrains Mono, monospace" fontSize="10" fontWeight="600">
+        <rect x="438" y="20" width="166" height="54" rx="6" fill="var(--svg-bg)" stroke="var(--green-border)" />
+        <text x="521" y="42" textAnchor="middle" fill="var(--green-fg)" fontFamily="JetBrains Mono, monospace" fontSize="11.5" fontWeight="600">
+          ACTIVE
+        </text>
+        <text x="521" y="60" textAnchor="middle" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="10.5">
+          Pre-check + +30m extend
+        </text>
+
+        <line x1="604" y1="47" x2="658" y2="47" stroke="var(--svg-line)" strokeWidth="1.25" markerEnd="url(#arrowStateNeutral)" />
+
+        <rect x="662" y="24" width="144" height="46" rx="6" fill="var(--svg-bg)" stroke="var(--svg-stroke)" />
+        <text x="734" y="44" textAnchor="middle" fill="var(--svg-text)" fontFamily="JetBrains Mono, monospace" fontSize="11" fontWeight="600">
           EXPIRED / REVOKED
         </text>
-        <text x="734" y="58" textAnchor="middle" fill="#64748B" fontFamily="Inter, sans-serif" fontSize="9.5">
-          Member Deleted
+        <text x="734" y="60" textAnchor="middle" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="10.5">
+          Member removed
         </text>
 
-        {/* P0 Break-Glass Fast Path */}
-        <rect x="214" y="92" width="162" height="40" rx="5" fill="#FFF1F2" stroke="#FECDD3" />
-        <text x="295" y="110" textAnchor="middle" fill="#9F1239" fontFamily="JetBrains Mono, monospace" fontSize="9.5" fontWeight="700">
-          P0 BREAK-GLASS (30M)
+        <rect x="214" y="92" width="162" height="42" rx="6" fill="var(--svg-bg)" stroke="var(--red-border)" />
+        <text x="295" y="111" textAnchor="middle" fill="var(--red-fg)" fontFamily="JetBrains Mono, monospace" fontSize="10.5" fontWeight="600">
+          BREAK-GLASS (30M)
         </text>
-        <text x="295" y="123" textAnchor="middle" fill="#BE123C" fontFamily="Inter, sans-serif" fontSize="9">
-          oncall + Mandatory Ticket
+        <text x="295" y="126" textAnchor="middle" fill="var(--svg-muted)" fontFamily="Inter, sans-serif" fontSize="10">
+          oncall + ticket required
         </text>
 
-        <path d="M 376 112 L 521 112 L 521 76" stroke="#E11D48" strokeWidth="1.3" strokeDasharray="4 3" markerEnd="url(#arrowStateCrimson)" />
+        <path d="M 376 112 L 521 112 L 521 76" stroke="var(--red-dot)" strokeWidth="1.25" strokeDasharray="4 3" markerEnd="url(#arrowStateRed)" />
       </svg>
     </div>
   );
@@ -436,7 +426,7 @@ export default function Documentation() {
                 <thead>
                   <tr>
                     {headers.map((h, hIdx) => (
-                      <th key={hIdx}>{parseInline(h)}</th>
+                      <th key={hIdx} scope="col">{parseInline(h)}</th>
                     ))}
                   </tr>
                 </thead>
@@ -596,16 +586,20 @@ export default function Documentation() {
     return elements;
   };
 
-  // Split markdown into intro + indexed ## sections (omitting manual "Table of Contents")
+  // Split markdown into intro + indexed ## sections (ignoring headings inside fenced code blocks)
   const buildSections = (md: string): { introLines: string[]; sections: TocSection[] } => {
     const allLines = md.split('\n');
     const introLines: string[] = [];
     const rawSections: { title: string; lines: string[] }[] = [];
     let current: { title: string; lines: string[] } | null = null;
+    let inCodeFence = false;
 
     for (const line of allLines) {
       const trimmed = line.trim();
-      if (trimmed.startsWith('## ')) {
+      if (trimmed.startsWith('```')) {
+        inCodeFence = !inCodeFence;
+      }
+      if (!inCodeFence && trimmed.startsWith('## ')) {
         const title = trimmed.slice(3).trim();
         current = { title, lines: [] };
         rawSections.push(current);
@@ -655,6 +649,8 @@ export default function Documentation() {
         <div className="segmented" role="tablist" aria-label="Documentation track">
           <button
             type="button"
+            role="tab"
+            aria-selected={track === 'architecture'}
             className={`segmented-btn ${track === 'architecture' ? 'active' : ''}`}
             onClick={() => {
               setTrack('architecture');
@@ -665,6 +661,8 @@ export default function Documentation() {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={track === 'manual'}
             className={`segmented-btn ${track === 'manual' ? 'active' : ''}`}
             onClick={() => {
               setTrack('manual');
@@ -675,6 +673,8 @@ export default function Documentation() {
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={track === 'readme'}
             className={`segmented-btn ${track === 'readme' ? 'active' : ''}`}
             onClick={() => {
               setTrack('readme');
@@ -686,12 +686,11 @@ export default function Documentation() {
         </div>
 
         {track !== 'architecture' && (
-          <div className="input-wrap" style={{ maxWidth: '280px' }}>
-            <Search size={14} className="input-icon" />
+          <div className="input-wrap" style={{ maxWidth: '300px' }}>
+            <Search size={15} className="input-icon" />
             <input
               type="text"
               className="input input--with-icon"
-              style={{ height: '32px', fontSize: '0.79rem' }}
               placeholder="Filter sections or commands..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -700,75 +699,58 @@ export default function Documentation() {
         )}
       </div>
 
-      {/* TRACK 1: ARCHITECTURE & SECURITY BLUEPRINT */}
+      {/* TRACK 1: ARCHITECTURE & SECURITY OVERVIEW */}
       {track === 'architecture' ? (
         <div className="stack-lg">
           <SystemTopologyDiagram />
           <LeaseLifecycleDiagram />
 
-          <div>
-            <div className="eyebrow" style={{ marginBottom: '0.6rem' }}>
-              DEFENSE-IN-DEPTH CONTROLS
-            </div>
-            <div className="arch-spec-grid">
-              <div className="arch-spec-card">
-                <span className="text-mono" style={{ color: 'var(--cobalt-600)', fontWeight: 600 }}>
-                  01 · IDENTITY &amp; SESSIONS
-                </span>
-                <h4 style={{ fontSize: '0.88rem' }}>Zero-Trust Authentication</h4>
-                <p className="field-hint">
-                  Verifies Google Cloud IAP signed ES256 JWTs against audience bounds in production, or enforces PBKDF2-SHA512 (210,000 iterations) with SHA-256 hashed session tokens and immediate revocation on role/password changes.
-                </p>
-              </div>
-
-              <div className="arch-spec-card">
-                <span className="text-mono" style={{ color: 'var(--cobalt-600)', fontWeight: 600 }}>
-                  02 · KEYLESS DELEGATION
-                </span>
-                <h4 style={{ fontSize: '0.88rem' }}>Workload Identity DWD</h4>
-                <p className="field-hint">
-                  Eliminates static service account JSON keys via GCP IAM Credentials <code>signJwt</code>, caching short-lived OAuth2 tokens in memory and scoping impersonation to a custom Group-Operator role.
-                </p>
-              </div>
-
-              <div className="arch-spec-card">
-                <span className="text-mono" style={{ color: 'var(--cobalt-600)', fontWeight: 600 }}>
-                  03 · EGRESS &amp; EXPIRY SAFETY
-                </span>
-                <h4 style={{ fontSize: '0.88rem' }}>SSRF Guard &amp; Atomic Expiry</h4>
-                <p className="field-hint">
-                  Webhook dispatchers resolve all DNS records, block RFC-1918 / CGNAT / metadata IPs, and pin outbound TLS sockets. Lease expiration claims are executed inside Firestore transactions.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="surface-card">
+          <section className="surface-card">
             <div className="card-header">
               <div>
-                <h3 className="card-title">Quick Evaluation Commands</h3>
-                <p className="card-subtitle">Launch locally with hot-reload or deploy via Terraform IaC</p>
+                <h3 className="card-title">Security controls and quick start</h3>
+                <p className="card-subtitle">
+                  How identity verification, keyless delegation, scheduled PAM, and orphan attestation work together
+                </p>
               </div>
             </div>
-            <div className="card-body" style={{ paddingTop: '0.5rem' }}>
+            <div className="card-body">
+              <div className="prose">
+                <h3>Identity and sessions</h3>
+                <p>
+                  Production deployments verify Google Cloud IAP ES256 JWTs against audience bounds. Local evaluation uses PBKDF2-SHA512 (210k iterations) with SHA-256 hashed session tokens and immediate revocation when a role or password changes.
+                </p>
+
+                <h3>Keyless Workload Identity delegation</h3>
+                <p>
+                  Domain-Wide Delegation assertions are signed via the GCP IAM Credentials API (<code>signJwt</code>) with zero static JSON keys, caching short-lived OAuth2 tokens and delegating only a custom Group-Operator role.
+                </p>
+
+                <h3>Scheduled PAM and orphan attestation</h3>
+                <p>
+                  Cloud Scheduler triggers <code>/api/internal/cron/pam-tick</code> every minute to activate due scheduled windows and revoke expired leases, and <code>/api/internal/cron/attest</code> on a recurring schedule to flag standing, suspended, or stale accounts and enforce SLA policies.
+                </p>
+
+                <h3>Quick start commands</h3>
+              </div>
               <CodeFrame
                 language="bash"
                 code={`# Local sandbox mode (Frontend: :3000, API: :3001)
 npm install && npm run dev
 
-# Declarative GCP provisioning (Cloud Run + Firestore + Cloud Armor + Scheduler)
-terraform init && terraform apply \\
-  -var="project_id=YOUR_PROJECT_ID" \\
-  -var="domain_name=jit.company.com" \\
-  -var="container_image=us-central1-docker.pkg.dev/YOUR_PROJECT_ID/gws-jit-repo/gws-jit-portal:latest"`}
+# Validate standardized Compliance Governance Packs
+npm run pam-pack -- validate governance-pack/presets/soc2-type2.pack.json governance-pack/presets/iso27001.pack.json governance-pack/presets/dora-nis2.pack.json
+
+# Declarative GCP provisioning (Cloud Run + Firestore + Cloud Armor + Cloud Scheduler)
+terraform init && terraform apply -var-file="terraform.tfvars"`}
               />
             </div>
-          </div>
+          </section>
         </div>
       ) : loading ? (
         <div className="empty-state">
           <Loader2 size={16} className="spin" />
-          <span>Loading technical reference...</span>
+          <span>Loading documentation...</span>
         </div>
       ) : (
         /* TRACK 2 & 3: MARKDOWN + STICKY OUTLINE RAIL */
@@ -783,10 +765,9 @@ terraform init && terraform apply \\
               </div>
             ) : (
               visibleSections.map((sec) => (
-                <section key={sec.id} style={{ marginBottom: '1.5rem' }}>
+                <section key={sec.id} style={{ marginBottom: '1.75rem' }}>
                   <h2 id={sec.id} className="prose-h2">
-                    <span className="prose-h2-idx">{sec.index}</span>
-                    <span>{sec.title}</span>
+                    {sec.title}
                   </h2>
                   {renderLines(sec.lines, sec.id)}
                 </section>
@@ -806,8 +787,7 @@ terraform init && terraform apply \\
                   }`}
                   onClick={() => scrollToSection(sec.id)}
                 >
-                  <span className="docs-toc-idx">{sec.index}</span>
-                  <span>{sec.title}</span>
+                  {sec.title}
                 </button>
               ))}
             </aside>
