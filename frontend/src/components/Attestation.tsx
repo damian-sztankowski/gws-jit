@@ -1,12 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
-  ShieldAlert,
   Play,
   Download,
   FileJson,
   CalendarClock,
-  Trash2,
-  ClipboardCheck,
   Loader2,
   Search,
   AlertTriangle,
@@ -415,12 +412,6 @@ export default function Attestation({
     return true;
   });
 
-  const severityPill = (sev: OrphanFinding['severity']) => {
-    if (sev === 'CRITICAL') return 'pill-critical';
-    if (sev === 'HIGH') return 'pill-denied';
-    return 'pill-pending';
-  };
-
   const findingStatusPill = (st: OrphanFinding['status']) => {
     switch (st) {
       case 'OPEN':
@@ -436,122 +427,112 @@ export default function Attestation({
 
   return (
     <div className="stack-lg">
-      {/* Clean Single-Line Attestation Summary */}
-      <div className="summary-bar" aria-label="Attestation summary">
-        <span className="summary-item">
-          <span className={`dot ${(summary?.openFindings || 0) > 0 ? 'dot--red' : 'dot--green'}`} />
-          <strong>{summary?.openFindings || 0}</strong> open findings
-          {(summary?.criticalOpen || 0) > 0 && ` (${summary?.criticalOpen} critical)`}
-        </span>
-        <span className="summary-item">
-          <span className={`dot ${(summary?.overdueSla || 0) > 0 ? 'dot--amber' : 'dot--neutral'}`} />
-          <strong>{summary?.overdueSla || 0}</strong> overdue SLA
-        </span>
-        <span className="summary-item">
-          <strong>{summary?.convertedToPamCount || 0}</strong> converted to PAM
-        </span>
-        <span className="summary-item">
-          Profile: <strong>{summary?.complianceProfile || 'STANDARD'}</strong>
-        </span>
-        {summary?.lastSweepAt && (
-          <span className="summary-item text-muted">
-            Last scan: {formatTimestampInZone(summary.lastSweepAt)}
-          </span>
-        )}
-      </div>
-
-      {/* Main Orphan Findings Panel */}
-      <section className="surface-card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              <ShieldAlert size={16} />
-              Orphaned accounts
-            </h2>
-            <p className="card-subtitle">
-              Direct group members without an active PAM grant, suspended accounts, and expired waivers
-            </p>
-          </div>
-
-          <div className="page-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => handleDownloadEvidence('json')}
-              title="Download SHA-256 verifiable Compliance Evidence Bundle"
-            >
-              <FileJson size={14} />
-              Evidence JSON
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => handleDownloadEvidence('csv')}
-            >
-              <Download size={14} />
-              Export CSV
-            </button>
-            {isAdmin && (
+      {/* Flat Google Admin Page Header */}
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Orphan account attestation</h1>
+          <p className="page-meta tabular">
+            <span>
+              <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+                {summary?.openFindings || 0}
+              </strong>{' '}
+              open
+              {(summary?.criticalOpen || 0) > 0 ? ` (${summary?.criticalOpen} critical)` : ''}
+            </span>
+            <span>·</span>
+            <span>{summary?.convertedToPamCount || 0} converted to PAM</span>
+            <span>·</span>
+            <span>
+              Profile:{' '}
+              <strong style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+                {summary?.complianceProfile || 'STANDARD'}
+              </strong>
+            </span>
+            {summary?.lastSweepAt && (
               <>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={openGovernancePackModal}
-                >
-                  <Package size={14} />
-                  Governance pack
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={sweeping}
-                  onClick={handleRunSweep}
-                >
-                  {sweeping ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
-                  Run scan
-                </button>
+                <span>·</span>
+                <span>Last scan {formatTimestampInZone(summary.lastSweepAt)}</span>
               </>
             )}
-          </div>
+          </p>
         </div>
 
-        {/* Filter Bar */}
-        <div
-          className="card-header"
-          style={{ background: 'var(--bg-canvas)', padding: '0.8rem 1.35rem' }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-            <div className="input-wrap" style={{ width: '260px' }}>
+        <div className="page-actions">
+          <button
+            type="button"
+            className="btn btn-text btn-sm"
+            onClick={() => handleDownloadEvidence('json')}
+            title="Download SHA-256 verifiable Compliance Evidence Bundle"
+          >
+            <FileJson size={14} />
+            Export evidence
+          </button>
+          <button
+            type="button"
+            className="btn btn-text btn-sm"
+            onClick={() => handleDownloadEvidence('csv')}
+          >
+            <Download size={14} />
+            CSV
+          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={openGovernancePackModal}
+              >
+                <Package size={14} />
+                Governance pack
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={sweeping}
+                onClick={handleRunSweep}
+              >
+                {sweeping ? <Loader2 size={14} className="spin" /> : <Play size={14} />}
+                Run scan
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Flat Google Admin Filter Strip & Full-Width Table */}
+      <section className="section-block">
+        <div className="filter-bar">
+          <div className="filter-group">
+            <div className="input-wrap filter-search">
               <Search size={15} className="input-icon" />
               <input
                 type="text"
                 className="input input--with-icon"
-                placeholder="Search account, group, or reason..."
+                style={{ height: '32px' }}
+                placeholder="Filter accounts or groups"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
 
-            <div className="segmented" role="group" aria-label="Filter by status">
-              {(
-                [
-                  ['ALL', 'All'],
-                  ['OPEN', 'Open'],
-                  ['WAIVED', 'Waived'],
-                  ['CONVERTED_TO_SCHEDULED_PAM', 'Converted'],
-                  ['REMEDIATED', 'Remediated']
-                ] as const
-              ).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`segmented-btn ${statusFilter === val ? 'active' : ''}`}
-                  onClick={() => setStatusFilter(val)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {(
+              [
+                ['ALL', 'All'],
+                ['OPEN', 'Open'],
+                ['WAIVED', 'Waived'],
+                ['CONVERTED_TO_SCHEDULED_PAM', 'Converted'],
+                ['REMEDIATED', 'Remediated']
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                className={`filter-pill ${statusFilter === val ? 'active' : ''}`}
+                onClick={() => setStatusFilter(val)}
+              >
+                {label}
+              </button>
+            ))}
 
             <select
               aria-label="Filter by severity"
@@ -567,7 +548,7 @@ export default function Attestation({
               <option value="MEDIUM">Medium</option>
             </select>
           </div>
-          <span className="field-hint tabular">{filteredFindings.length} shown</span>
+          <span className="section-meta tabular">{filteredFindings.length} shown</span>
         </div>
 
         {filteredFindings.length === 0 ? (
@@ -579,7 +560,7 @@ export default function Attestation({
             </div>
             <span>
               {findings.length === 0
-                ? 'Run a scan to check Google Workspace groups against active PAM grants.'
+                ? 'Click Run scan to reconcile Google Workspace groups against active PAM grants.'
                 : 'Adjust the status, severity, or search filter.'}
             </span>
           </div>
@@ -589,8 +570,8 @@ export default function Attestation({
               <thead>
                 <tr>
                   <th scope="col">Account</th>
-                  <th scope="col">Group</th>
-                  <th scope="col">Issue</th>
+                  <th scope="col">Workspace group</th>
+                  <th scope="col">Finding</th>
                   <th scope="col">Status &amp; SLA</th>
                   {isAdmin && (
                     <th scope="col" style={{ textAlign: 'right' }}>
@@ -621,22 +602,38 @@ export default function Attestation({
                     dirNotes.push('Group-only check');
                   }
 
+                  const sevDotClass =
+                    f.severity === 'CRITICAL'
+                      ? 'dot--red'
+                      : f.severity === 'HIGH'
+                        ? 'dot--amber'
+                        : 'dot--neutral';
+                  const sevTextClass =
+                    f.severity === 'CRITICAL'
+                      ? 'status-inline--danger'
+                      : f.severity === 'HIGH'
+                        ? 'status-inline--warn'
+                        : '';
+
                   return (
                     <tr key={f.id}>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{f.memberEmail}</div>
+                        <div className="cell-email" style={{ fontWeight: 500 }}>
+                          {f.memberEmail}
+                        </div>
                         <div className="finding-sub">{dirNotes.join(' · ')}</div>
                       </td>
 
                       <td>
-                        <div>{f.groupEmail}</div>
+                        <div className="cell-email">{f.groupEmail}</div>
                         <div className="finding-sub">{f.spaceName}</div>
                       </td>
 
                       <td>
-                        <span className={`pill ${severityPill(f.severity)}`}>
+                        <div className={`status-inline ${sevTextClass}`}>
+                          <span className={`dot ${sevDotClass}`} />
                           {f.severity.charAt(0) + f.severity.slice(1).toLowerCase()}
-                        </span>
+                        </div>
                         <div className="finding-sub">
                           {f.reasons.map((r) => REASON_LABELS[r] || r).join(', ')}
                         </div>
@@ -672,29 +669,21 @@ export default function Attestation({
                       {isAdmin && (
                         <td style={{ textAlign: 'right' }}>
                           {f.status === 'OPEN' || f.status === 'WAIVED' ? (
-                            <div
-                              style={{
-                                display: 'inline-flex',
-                                gap: '0.35rem',
-                                flexWrap: 'wrap',
-                                justifyContent: 'flex-end'
-                              }}
-                            >
+                            <div className="table-actions">
                               {!isSuspended && (
                                 <button
                                   type="button"
-                                  className="btn btn-primary btn-sm"
+                                  className="action-link"
                                   onClick={() => openConvertModal(f)}
                                   title="Revoke standing access and replace with a scheduled PAM grant"
                                 >
-                                  <CalendarClock size={13} />
                                   Convert to PAM
                                 </button>
                               )}
                               {f.status === 'OPEN' && !isSuspended && (
                                 <button
                                   type="button"
-                                  className="btn btn-secondary btn-sm"
+                                  className="action-link action-link--muted"
                                   onClick={() => {
                                     setWaiveTarget(f);
                                     setWaiveDays(Math.min(14, maxWaiverDays));
@@ -702,21 +691,19 @@ export default function Attestation({
                                     setWaiveJustification('');
                                   }}
                                 >
-                                  <ClipboardCheck size={13} />
                                   Waive
                                 </button>
                               )}
                               <button
                                 type="button"
-                                className="btn btn-danger btn-sm"
+                                className="action-link action-link--danger"
                                 onClick={() => setRemediateTarget(f)}
                               >
-                                <Trash2 size={13} />
                                 Remove
                               </button>
                             </div>
                           ) : (
-                            <span className="text-muted" style={{ fontSize: '0.82rem' }}>
+                            <span className="text-muted" style={{ fontSize: '0.8125rem' }}>
                               {f.convertedGrantId || f.convertedScheduleId || f.resolvedBy || 'Closed'}
                             </span>
                           )}
@@ -731,16 +718,11 @@ export default function Attestation({
         )}
       </section>
 
-      {/* Attestation Campaigns History */}
-      <section className="surface-card">
-        <div className="card-header">
-          <div>
-            <h3 className="card-title">Recent attestation scans</h3>
-            <p className="card-subtitle">
-              History of scheduled and manual orphan checks
-            </p>
-          </div>
-          <span className="pill pill-neutral tabular">{campaigns.length} recent</span>
+      {/* Attestation Campaigns History (Flat Table) */}
+      <section className="section-block">
+        <div className="section-bar">
+          <h2 className="section-title">Recent attestation scans</h2>
+          <span className="section-meta tabular">{campaigns.length} recent</span>
         </div>
 
         {campaigns.length === 0 ? (
@@ -767,7 +749,9 @@ export default function Attestation({
                     </td>
                     <td>
                       <div>{c.triggeredBy}</div>
-                      <div className="finding-sub">{c.triggerType.replace(/_/g, ' ').toLowerCase()}</div>
+                      <div className="finding-sub">
+                        {c.triggerType.replace(/_/g, ' ').toLowerCase()}
+                      </div>
                     </td>
                     <td className="tabular">
                       {c.groupsScanned} groups · {c.membersInspected} members

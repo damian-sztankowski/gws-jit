@@ -53,14 +53,14 @@ Navigate to **http://localhost:3000** (or `http://localhost:8080` for Docker). D
 - **Standardized Compliance Governance Packs & SHA-256 Evidence:** Built-in `STANDARD`, `SOC2_TYPE2`, `ISO27001`, and `DORA_NIS2` Policy-as-Code packs (`governance-pack/`), offline CLI validation & evidence verification (`npm run pam-pack`), Terraform Cloud Scheduler automation, and hardened Docker Compose packaging.
 - **Enterprise-Ready Architecture:** Zero-trust corporate Single Sign-On (SSO) via Google Cloud Identity-Aware Proxy (IAP), Cloud Armor WAF, and keyless Workload Identity Federation (`signJwt`).
 - **Multi-Storage & Real-Time Stream:** Local JSON database (dev) or Google Cloud Firestore (prod) paired with Server-Sent Events (`/api/events`) for instant UI synchronization.
-- **Readable, Low-Noise Admin Console:** Light-first high-contrast editorial interface (`Inter` + `JetBrains Mono`, optional dark mode toggle, single-line status summaries, clean tables, and native `<dialog>` modals) built for fast operational scanning without dashboard clutter.
+- **Google Workspace Admin-Inspired Console:** Familiar light-first Google Admin layout (56px top bar, left navigation rail, flat full-width tables, Google Blue accents, slide-over **Request access** drawer, and optional dark mode) built for clean, low-noise operational reading.
 - **Central Security Audit Trail:** Searchable, filterable compliance log with formula-safe CSV export and tamper-evident SHA-256 Compliance Evidence Bundles.
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React, Vite, TypeScript, Vanilla CSS (Light-first high-contrast editorial UI with optional dark mode, `Inter` & `JetBrains Mono` typography, native `<dialog>` modals, Lucide icons)
+- **Frontend:** React, Vite, TypeScript, Vanilla CSS (Google Workspace Admin-inspired light-first UI with left navigation rail, slide-over native `<dialog>` request drawer, `Inter` & `JetBrains Mono` typography, Lucide icons)
 - **Backend:** Node.js, Express, TypeScript, Zod, Google APIs Client (`googleapis`, `@google-cloud/firestore`, `google-auth-library`)
 - **Governance & Packaging:** Declarative JSON Schema Policy-as-Code (`governance-pack/`), GitOps CLI (`npm run pam-pack`), Terraform GCP IaC (`main.tf`), and hardened multi-stage Docker / Docker Compose
 - **Local Dev Engine:** `tsx` watch, `concurrently` for running dev servers, Node native test runner (`node:test`)

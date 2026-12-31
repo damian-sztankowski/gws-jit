@@ -3,7 +3,6 @@ import {
   RefreshCw,
   Globe,
   Download,
-  LogOut,
   Search,
   Shield,
   FileText,
@@ -13,7 +12,8 @@ import {
   Sun,
   Moon,
   CalendarClock,
-  ShieldAlert
+  ShieldAlert,
+  Plus
 } from 'lucide-react';
 import Dashboard from './components/Dashboard.tsx';
 import Request from './components/Request.tsx';
@@ -25,6 +25,7 @@ import AnimatedLogo from './components/AnimatedLogo.tsx';
 import Login from './components/Login.tsx';
 import Documentation from './components/Documentation.tsx';
 import CommandPalette, { CommandAction } from './components/CommandPalette.tsx';
+import { Drawer } from './components/Modal.tsx';
 import { AppConfig, JitRequest, PamSchedule, User, SpaceConfig, AuditLog } from './types.ts';
 import {
   getAuthHeaders,
@@ -49,7 +50,7 @@ function App() {
   const [openOrphanCount, setOpenOrphanCount] = useState<number>(0);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [spaces, setSpaces] = useState<SpaceConfig[]>([]);
-  const [eligibleGroupCount, setEligibleGroupCount] = useState<number>(0);
+  const [requestDrawerOpen, setRequestDrawerOpen] = useState<boolean>(false);
   const [sseConnected, setSseConnected] = useState<boolean>(false);
   const [cmdOpen, setCmdOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<{
@@ -550,7 +551,6 @@ function App() {
         id: 'act-logout',
         group: 'Actions',
         label: 'Sign out',
-        icon: <LogOut size={14} />,
         run: () => {
           void handleLogout(false);
         }
@@ -616,6 +616,12 @@ function App() {
       ? config?.groupPolicies || []
       : spaces.find((s) => s.id === activeSpaceId)?.groupPolicies || [];
 
+  const eligibleGroupCount = activeSpacePolicies.filter((policy) => {
+    if (!policy.requiredAttributes || policy.requiredAttributes.length === 0) return true;
+    const attrs = user.attributes || [];
+    return policy.requiredAttributes.every((a) => attrs.includes(a));
+  }).length;
+
   const activeSpaceObj = spaces.find((s) => s.id === activeSpaceId);
   const activeDomainLabel =
     activeSpaceId === 'global'
@@ -630,175 +636,202 @@ function App() {
         Skip to main content
       </a>
 
-      {/* Clean Application Header */}
+      {/* Google Admin Top Bar (Single Clean Row) */}
       <header className="topbar">
-        <div className="topbar-row">
-          <div className="topbar-left">
-            <button
-              type="button"
-              className="brand-btn"
-              onClick={() => setActiveView('dashboard')}
-            >
-              <AnimatedLogo size={24} />
-              <span>GWS JIT</span>
-            </button>
-
-            <div className="scope-switcher">
-              <Globe size={15} className="text-muted" style={{ flexShrink: 0 }} />
-              <span className="scope-label">Workspace:</span>
-              <select
-                aria-label="Workspace scope"
-                className="scope-select"
-                value={activeSpaceId}
-                onChange={(e) => setActiveSpaceId(e.target.value)}
-              >
-                {(user.role === 'ADMIN' ||
-                  (user.assignedSpaces || []).includes('global')) && (
-                  <option value="global">
-                    Global ({config?.domain || 'company.com'})
-                  </option>
-                )}
-                {accessibleSpaces.map((space) => (
-                  <option key={space.id} value={space.id}>
-                    {space.name} ({space.domain})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="topbar-right">
-            <div
-              className="mode-indicator"
-              title={
-                config?.mode === 'LIVE'
-                  ? `Connected to Google Workspace (${sseConnected ? 'live updates on' : 'polling'})`
-                  : 'Running in local sandbox mode'
-              }
-            >
-              <span className={`dot ${config?.mode === 'LIVE' ? 'dot--green' : 'dot--amber'}`} />
-              <span>{config?.mode === 'LIVE' ? 'Live Workspace' : 'Sandbox mode'}</span>
-            </div>
-
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={handleManualRefresh}
-              disabled={isRefreshing}
-              title="Refresh data"
-              aria-label="Refresh data"
-            >
-              <RefreshCw size={16} className={isRefreshing ? 'spin' : ''} />
-            </button>
-
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={toggleScheme}
-              title={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              aria-label={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            >
-              {scheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-
-            <div className="user-menu">
-              <span className="user-identity" title={`${user.name} (${user.role})`}>
-                {user.email}
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => handleLogout(false)}
-              >
-                <LogOut size={14} />
-                Sign out
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <nav className="tabbar" aria-label="Main navigation">
+        <div className="topbar-left">
           <button
             type="button"
-            className={`nav-tab ${activeView === 'dashboard' ? 'active' : ''}`}
+            className="brand-btn"
             onClick={() => setActiveView('dashboard')}
           >
-            Overview
-            {reviewBadgeCount > 0 && <span className="tab-count">{reviewBadgeCount}</span>}
+            <AnimatedLogo size={26} />
+            <span>Workspace JIT Access</span>
+          </button>
+
+          <span
+            className={`mode-tag ${config?.mode === 'LIVE' ? 'mode-tag--live' : 'mode-tag--sandbox'}`}
+            title={
+              config?.mode === 'LIVE'
+                ? `Connected to Google Workspace (${sseConnected ? 'live sync' : 'polling'})`
+                : 'Local sandbox simulation mode'
+            }
+          >
+            {config?.mode === 'LIVE' ? 'Live' : 'Sandbox'}
+          </span>
+        </div>
+
+        <div className="topbar-right">
+          <div className="scope-switcher">
+            <Globe size={14} className="text-muted" style={{ flexShrink: 0 }} />
+            <span className="scope-label">Workspace:</span>
+            <select
+              aria-label="Workspace scope"
+              className="scope-select"
+              value={activeSpaceId}
+              onChange={(e) => setActiveSpaceId(e.target.value)}
+            >
+              {(user.role === 'ADMIN' ||
+                (user.assignedSpaces || []).includes('global')) && (
+                <option value="global">
+                  Global ({config?.domain || 'company.com'})
+                </option>
+              )}
+              {accessibleSpaces.map((space) => (
+                <option key={space.id} value={space.id}>
+                  {space.name} ({space.domain})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleManualRefresh}
+            disabled={isRefreshing}
+            title="Refresh data"
+            aria-label="Refresh data"
+          >
+            <RefreshCw size={16} className={isRefreshing ? 'spin' : ''} />
           </button>
 
           <button
             type="button"
-            className={`nav-tab ${activeView === 'schedules' ? 'active' : ''}`}
-            onClick={() => setActiveView('schedules')}
+            className="icon-btn"
+            onClick={toggleScheme}
+            title={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
           >
-            Schedules
-            {pendingScheduleCount > 0 && <span className="tab-count">{pendingScheduleCount}</span>}
+            {scheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </button>
 
-          {canViewAuditLedger && (
+          <div className="user-menu">
+            <span className="user-identity" title={`${user.name} (${user.role})`}>
+              {user.email}
+            </span>
             <button
               type="button"
-              className={`nav-tab ${activeView === 'attestation' ? 'active' : ''}`}
-              onClick={() => setActiveView('attestation')}
+              className="action-link"
+              onClick={() => handleLogout(false)}
             >
-              Attestation
-              {openOrphanCount > 0 && (
-                <span className="tab-count tab-count--danger">{openOrphanCount}</span>
-              )}
+              Sign out
             </button>
-          )}
-
-          <button
-            type="button"
-            className={`nav-tab ${activeView === 'audit' ? 'active' : ''}`}
-            onClick={() => setActiveView('audit')}
-          >
-            {canViewAuditLedger ? 'Audit log' : 'History'}
-          </button>
-
-          {user.role === 'ADMIN' && (
-            <>
-              <button
-                type="button"
-                className={`nav-tab ${activeView === 'users' ? 'active' : ''}`}
-                onClick={() => setActiveView('users')}
-              >
-                Users
-              </button>
-
-              <button
-                type="button"
-                className={`nav-tab ${activeView === 'settings' ? 'active' : ''}`}
-                onClick={() => setActiveView('settings')}
-              >
-                Settings
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            className={`nav-tab ${activeView === 'docs' ? 'active' : ''}`}
-            onClick={() => setActiveView('docs')}
-          >
-            Documentation
-          </button>
-        </nav>
+          </div>
+        </div>
       </header>
 
-      {/* Main Content */}
-      <main id="main-content" className="main-container">
-        {activeView === 'schedules' ? (
-          <>
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Recurring schedules</h1>
-                <p className="page-meta">
-                  Planned privileged access windows that activate and expire automatically on schedule.
-                </p>
-              </div>
-            </div>
+      {/* Google Admin 2-Column Body: Left Navigation Rail + Flat White Workspace */}
+      <div className="shell-body">
+        <aside className="left-rail" aria-label="Main navigation">
+          <nav className="rail-nav">
+            <div className="rail-section-label">Access</div>
+            <button
+              type="button"
+              className={`rail-item ${activeView === 'dashboard' ? 'active' : ''}`}
+              onClick={() => setActiveView('dashboard')}
+            >
+              <span className="rail-item-main">
+                <Shield size={16} />
+                <span>Overview</span>
+              </span>
+              {reviewBadgeCount > 0 && <span className="rail-count">{reviewBadgeCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`rail-item ${activeView === 'schedules' ? 'active' : ''}`}
+              onClick={() => setActiveView('schedules')}
+            >
+              <span className="rail-item-main">
+                <CalendarClock size={16} />
+                <span>Schedules</span>
+              </span>
+              {pendingScheduleCount > 0 && (
+                <span className="rail-count">{pendingScheduleCount}</span>
+              )}
+            </button>
+
+            {canViewAuditLedger && (
+              <>
+                <div className="rail-section-label">Governance</div>
+                <button
+                  type="button"
+                  className={`rail-item ${activeView === 'attestation' ? 'active' : ''}`}
+                  onClick={() => setActiveView('attestation')}
+                >
+                  <span className="rail-item-main">
+                    <ShieldAlert size={16} />
+                    <span>Orphan Attestation</span>
+                  </span>
+                  {openOrphanCount > 0 && (
+                    <span className="rail-count rail-count--danger">{openOrphanCount}</span>
+                  )}
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              className={`rail-item ${activeView === 'audit' ? 'active' : ''}`}
+              onClick={() => setActiveView('audit')}
+            >
+              <span className="rail-item-main">
+                <FileText size={16} />
+                <span>{canViewAuditLedger ? 'Audit log' : 'History'}</span>
+              </span>
+            </button>
+
+            {user.role === 'ADMIN' && (
+              <>
+                <div className="rail-section-label">Administration</div>
+                <button
+                  type="button"
+                  className={`rail-item ${activeView === 'users' ? 'active' : ''}`}
+                  onClick={() => setActiveView('users')}
+                >
+                  <span className="rail-item-main">
+                    <Users size={16} />
+                    <span>Users</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`rail-item ${activeView === 'settings' ? 'active' : ''}`}
+                  onClick={() => setActiveView('settings')}
+                >
+                  <span className="rail-item-main">
+                    <Settings size={16} />
+                    <span>Settings</span>
+                  </span>
+                </button>
+              </>
+            )}
+
+            <div className="rail-section-label">Reference</div>
+            <button
+              type="button"
+              className={`rail-item ${activeView === 'docs' ? 'active' : ''}`}
+              onClick={() => setActiveView('docs')}
+            >
+              <span className="rail-item-main">
+                <BookOpen size={16} />
+                <span>Documentation</span>
+              </span>
+            </button>
+          </nav>
+
+          <div className="rail-footer">
+            <div>Role: {user.role.toLowerCase()}</div>
+            {(user.attributes || []).length > 0 && (
+              <div>Tags: {(user.attributes || []).join(', ')}</div>
+            )}
+          </div>
+        </aside>
+
+        {/* Flat Main Workspace */}
+        <main id="main-content" className="main-container">
+          {activeView === 'schedules' ? (
             <Schedules
               currentUser={user}
               schedules={schedules}
@@ -810,17 +843,7 @@ function App() {
               maxRecurringSpanDays={config?.governance?.maxRecurringSpanDays || 90}
               refreshTrigger={refreshTrigger}
             />
-          </>
-        ) : activeView === 'attestation' && canViewAuditLedger ? (
-          <>
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Orphan account attestation</h1>
-                <p className="page-meta">
-                  Review unmanaged direct group members, remove standing access, or move accounts to scheduled PAM windows.
-                </p>
-              </div>
-            </div>
+          ) : activeView === 'attestation' && canViewAuditLedger ? (
             <Attestation
               currentUser={user}
               showToast={showToast}
@@ -832,126 +855,111 @@ function App() {
               }}
               refreshTrigger={refreshTrigger}
             />
-          </>
-        ) : activeView === 'users' && user.role === 'ADMIN' ? (
-          <>
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Users</h1>
-                <p className="page-meta">
-                  Manage portal roles, eligibility tags, and workspace access.
-                </p>
+          ) : activeView === 'users' && user.role === 'ADMIN' ? (
+            <>
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">Users</h1>
+                  <p className="page-meta">
+                    Manage portal roles, eligibility tags, and assigned tenant spaces.
+                  </p>
+                </div>
               </div>
-            </div>
-            <UserManagement
-              currentUser={user}
-              showToast={showToast}
-              refreshTrigger={refreshTrigger}
-              eligibleAttributes={config?.eligibleAttributes || []}
-            />
-          </>
-        ) : activeView === 'settings' && user.role === 'ADMIN' ? (
-          <>
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Settings</h1>
-                <p className="page-meta">
-                  Configure Google Workspace credentials, group policies, tenant spaces, and attestation rules.
-                </p>
+              <UserManagement
+                currentUser={user}
+                showToast={showToast}
+                refreshTrigger={refreshTrigger}
+                eligibleAttributes={config?.eligibleAttributes || []}
+              />
+            </>
+          ) : activeView === 'settings' && user.role === 'ADMIN' ? (
+            <>
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">Settings</h1>
+                  <p className="page-meta">
+                    Google Workspace credentials, group policies, tenant spaces, and attestation rules.
+                  </p>
+                </div>
               </div>
-            </div>
-            <SettingsView
-              showToast={showToast}
-              onConfigUpdated={() => {
-                fetchConfig();
-                fetchSpaces();
-              }}
-            />
-          </>
-        ) : activeView === 'audit' ? (
-          <>
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">
-                  {canViewAuditLedger ? 'Audit log' : 'Request history'}
-                </h1>
-                <p className="page-meta">
-                  {canViewAuditLedger
-                    ? 'Complete history of access requests, approvals, scheduled runs, attestations, and revocations.'
-                    : 'Your previous access requests in this workspace.'}
-                </p>
+              <SettingsView
+                showToast={showToast}
+                onConfigUpdated={() => {
+                  fetchConfig();
+                  fetchSpaces();
+                }}
+              />
+            </>
+          ) : activeView === 'audit' ? (
+            <>
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">
+                    {canViewAuditLedger ? 'Audit log' : 'Request history'}
+                  </h1>
+                  <p className="page-meta">
+                    {canViewAuditLedger
+                      ? 'Record of privilege requests, approvals, scheduled activations, attestations, and revocations.'
+                      : 'Your past access requests in this workspace.'}
+                  </p>
+                </div>
               </div>
-            </div>
-            {canViewAuditLedger ? (
-              <AuditTrailView showToast={showToast} refreshTrigger={refreshTrigger} />
-            ) : (
-              <section className="surface-card">
+              {canViewAuditLedger ? (
+                <AuditTrailView showToast={showToast} refreshTrigger={refreshTrigger} />
+              ) : (
                 <DashboardHistory
                   currentUser={user}
                   requests={requests}
                   activeSpaceId={activeSpaceId}
                   spaces={spaces}
                 />
-              </section>
-            )}
-          </>
-        ) : activeView === 'docs' ? (
-          <>
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Documentation</h1>
-                <p className="page-meta">
-                  System architecture, operator guide, and Google Cloud deployment steps.
-                </p>
+              )}
+            </>
+          ) : activeView === 'docs' ? (
+            <>
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">Documentation</h1>
+                  <p className="page-meta">
+                    System architecture, operator manual, and Google Cloud deployment guide.
+                  </p>
+                </div>
               </div>
-            </div>
-            <Documentation />
-          </>
-        ) : (
-          <>
-            <div className="page-header">
-              <div>
-                <h1 className="page-title">Access overview</h1>
-                <p className="page-meta">
-                  <span>{activeDomainLabel}</span>
-                  <span>·</span>
-                  <span>{user.email} ({user.role.toLowerCase()})</span>
-                  {(user.attributes || []).length > 0 && (
-                    <>
-                      <span>·</span>
-                      <span>Tags: {(user.attributes || []).join(', ')}</span>
-                    </>
-                  )}
-                </p>
+              <Documentation />
+            </>
+          ) : (
+            <>
+              <div className="page-header">
+                <div>
+                  <h1 className="page-title">Access overview</h1>
+                  <p className="page-meta tabular">
+                    <span>{activeCount} active</span>
+                    <span>·</span>
+                    <span>{scheduledCount} scheduled</span>
+                    <span>·</span>
+                    <span>{pendingCount} pending approval</span>
+                    <span>·</span>
+                    <span>
+                      {user.role === 'AUDITOR' ? activeSpacePolicies.length : eligibleGroupCount} eligible groups ({activeDomainLabel})
+                    </span>
+                  </p>
+                </div>
+                {user.role !== 'AUDITOR' && (
+                  <div className="page-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setRequestDrawerOpen(true)}
+                    >
+                      <Plus size={16} />
+                      Request access
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
 
-            {/* Clean Single-Line Status Summary */}
-            <div className="summary-bar" aria-label="Workspace summary">
-              <span className="summary-item">
-                <span className={`dot ${activeCount > 0 ? 'dot--green' : 'dot--neutral'}`} />
-                <strong>{activeCount}</strong> active
-              </span>
-              <span className="summary-item">
-                <span className={`dot ${scheduledCount > 0 ? 'dot--blue' : 'dot--neutral'}`} />
-                <strong>{scheduledCount}</strong> scheduled
-              </span>
-              <span className="summary-item">
-                <span className={`dot ${pendingCount > 0 ? 'dot--amber' : 'dot--neutral'}`} />
-                <strong>{pendingCount}</strong> pending approval
-              </span>
-              <span className="summary-item">
-                <strong>{user.role === 'AUDITOR' ? activeSpacePolicies.length : eligibleGroupCount}</strong> eligible groups
-              </span>
-            </div>
-
-            {/* Primary 2-Column Workspace */}
-            <div
-              className={`workspace-grid ${
-                user.role === 'AUDITOR' ? 'workspace-grid--single' : ''
-              }`}
-            >
-              <div className="workspace-main">
+              {/* Full-Width Access Tables & Queues */}
+              <div className="stack-lg">
                 <Dashboard
                   currentUser={user}
                   requests={requests}
@@ -962,14 +970,12 @@ function App() {
                   globalPolicies={config?.groupPolicies || []}
                 />
 
-                <section className="surface-card">
-                  <div className="card-header">
-                    <div>
-                      <h2 className="card-title">Recent activity</h2>
-                      <p className="card-subtitle">
-                        Expired, revoked, and denied requests for your account
-                      </p>
-                    </div>
+                <section className="section-block">
+                  <div className="section-bar">
+                    <h2 className="section-title">Recent activity</h2>
+                    <span className="section-meta">
+                      Expired, revoked, and denied requests for your account
+                    </span>
                   </div>
                   <DashboardHistory
                     currentUser={user}
@@ -980,12 +986,21 @@ function App() {
                 </section>
               </div>
 
+              {/* Hidden counter probe keeps eligibleGroupCount accurate before opening drawer */}
               {user.role !== 'AUDITOR' && (
-                <div className="workspace-aside">
+                <Drawer
+                  open={requestDrawerOpen}
+                  onClose={() => setRequestDrawerOpen(false)}
+                  title="Request access"
+                  description="Immediate JIT elevation or scheduled Google Workspace PAM window"
+                >
                   <Request
                     currentUser={user}
                     showToast={showToast}
-                    onSuccess={fetchRequests}
+                    onSuccess={() => {
+                      setRequestDrawerOpen(false);
+                      void fetchRequests();
+                    }}
                     activeSpaceId={activeSpaceId}
                     activeSpacePolicies={activeSpacePolicies}
                     spaceAutoApproval={
@@ -995,14 +1010,14 @@ function App() {
                     }
                     maxScheduledLeadDays={config?.governance?.maxScheduledLeadDays || 30}
                     refreshTrigger={refreshTrigger}
-                    onEligibleCountChange={setEligibleGroupCount}
+                    embeddedInDrawer
                   />
-                </div>
+                </Drawer>
               )}
-            </div>
-          </>
-        )}
-      </main>
+            </>
+          )}
+        </main>
+      </div>
 
       <CommandPalette
         open={cmdOpen}
@@ -1220,35 +1235,33 @@ function AuditTrailView({
   }
 
   return (
-    <section className="surface-card">
-      <div className="card-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', flex: 1 }}>
-          <div className="input-wrap" style={{ maxWidth: '300px' }}>
+    <section className="stack-md">
+      <div className="filter-bar">
+        <div className="filter-group">
+          <div className="input-wrap" style={{ width: '260px' }}>
             <Search size={15} className="input-icon" />
             <input
               type="text"
               className="input input--with-icon"
-              placeholder="Filter actor, event, or ticket..."
+              placeholder="Filter actor, event, or ticket"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
 
-          <div className="segmented" role="group" aria-label="Filter by category">
-            {(['ALL', 'REQUEST', 'APPROVE', 'REVOKE', 'CONFIG'] as const).map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                className={`segmented-btn ${category === cat ? 'active' : ''}`}
-                onClick={() => setCategory(cat)}
-              >
-                {cat === 'ALL' ? 'All' : cat.charAt(0) + cat.slice(1).toLowerCase()}
-              </button>
-            ))}
-          </div>
+          {(['ALL', 'REQUEST', 'APPROVE', 'REVOKE', 'CONFIG'] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`filter-pill ${category === cat ? 'active' : ''}`}
+              onClick={() => setCategory(cat)}
+            >
+              {cat === 'ALL' ? 'All' : cat.charAt(0) + cat.slice(1).toLowerCase()}
+            </button>
+          ))}
         </div>
 
-        <button type="button" className="btn btn-secondary btn-sm" onClick={handleExport}>
+        <button type="button" className="btn btn-text btn-sm" onClick={handleExport}>
           <Download size={14} />
           Export CSV
         </button>
@@ -1273,10 +1286,10 @@ function AuditTrailView({
             <tbody>
               {filteredLogs.map((log) => (
                 <tr key={log.id}>
-                  <td className="text-mono text-muted tabular" style={{ whiteSpace: 'nowrap' }}>
+                  <td className="text-muted tabular" style={{ whiteSpace: 'nowrap' }}>
                     {new Date(log.timestamp).toISOString().replace('T', ' ').slice(0, 19)}Z
                   </td>
-                  <td className="text-mono">{log.actor}</td>
+                  <td style={{ fontWeight: 500 }}>{log.actor}</td>
                   <td>
                     <span className={`pill ${actionPillClass(log.action)}`}>{log.action}</span>
                   </td>

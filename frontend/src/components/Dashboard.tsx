@@ -253,301 +253,305 @@ export default function Dashboard({
   return (
     <>
       {/* Active Access */}
-      <section className="surface-card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Active access</h2>
-            <p className="card-subtitle">
-              Temporary group memberships that will expire automatically
-            </p>
-          </div>
-          <span
-            className={`pill ${activeRequests.length > 0 ? 'pill-active' : 'pill-neutral'} tabular`}
-          >
-            {activeRequests.length} active
+      <section className="section-block">
+        <div className="section-bar">
+          <h2 className="section-title">Active access</h2>
+          <span className="section-meta tabular">
+            {activeRequests.length === 0
+              ? 'No active elevations'
+              : `${activeRequests.length} active`}
           </span>
         </div>
 
-        {activeRequests.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-title">No active access</div>
-            <span>No temporary elevations are active right now.</span>
-          </div>
-        ) : (
-          <div className="row-list">
-            {activeRequests.map((req) => {
-              const isOwner =
-                req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
-              const canRevoke =
-                isOwner ||
-                currentUser.role === 'ADMIN' ||
-                currentUser.role === 'APPROVER';
-              const maxAllowed = resolvePolicyMaxDuration(req);
-              const canExtend =
-                !req.isBreakGlass &&
-                (isOwner || currentUser.role === 'ADMIN') &&
-                (req.extendedCount || 0) < 2 &&
-                req.durationMinutes + 30 <= maxAllowed;
+        <div className="surface-card">
+          {activeRequests.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-state-title">No active access</div>
+              <span>No temporary elevations are active right now.</span>
+            </div>
+          ) : (
+            <div className="row-list">
+              {activeRequests.map((req) => {
+                const isOwner =
+                  req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
+                const canRevoke =
+                  isOwner ||
+                  currentUser.role === 'ADMIN' ||
+                  currentUser.role === 'APPROVER';
+                const maxAllowed = resolvePolicyMaxDuration(req);
+                const canExtend =
+                  !req.isBreakGlass &&
+                  (isOwner || currentUser.role === 'ADMIN') &&
+                  (req.extendedCount || 0) < 2 &&
+                  req.durationMinutes + 30 <= maxAllowed;
 
-              return (
-                <div key={req.id} className="lease-row">
-                  <div className="lease-top">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="lease-heading">
-                        <span className="lease-group">{req.groupName}</span>
-                        {req.isBreakGlass && <span className="pill pill-denied">Break-glass</span>}
-                      </div>
-                      <div className="lease-meta">
-                        <span>{req.requesterEmail}</span>
-                        {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
-                        {req.ticketId && <span>Ticket: {req.ticketId}</span>}
-                        {req.grantType === 'RECURRING_INSTANCE' && <span>Recurring schedule</span>}
-                        {req.sourceOrphanFindingId && <span>Converted from orphan</span>}
-                        {req.approverEmail && <span>Approved by {req.approverEmail}</span>}
-                      </div>
-                    </div>
-
-                    <div className="lease-actions">
-                      {canExtend && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm tabular"
-                          disabled={extendingId === req.id}
-                          onClick={() => handleExtend(req.id)}
-                          title="Extend access by 30 minutes"
-                        >
-                          <Plus size={13} />
-                          30m
-                        </button>
-                      )}
-                      {canRevoke && (
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          onClick={() => setRevokeTarget(req)}
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="lease-note">{req.justification}</p>
-
-                  {req.expiresAt && (
-                    <LeaseTimer
-                      expiresAt={req.expiresAt}
-                      durationMinutes={req.durationMinutes}
-                      onExpired={fetchRequests}
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Scheduled Windows */}
-      <section className="surface-card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Scheduled windows</h2>
-            <p className="card-subtitle">
-              Approved future grants queued to activate and expire automatically
-            </p>
-          </div>
-          <span
-            className={`pill ${scheduledRequests.length > 0 ? 'pill-scheduled' : 'pill-neutral'} tabular`}
-          >
-            {scheduledRequests.length} scheduled
-          </span>
-        </div>
-
-        {scheduledRequests.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-title">No scheduled windows</div>
-            <span>Approved future maintenance windows will appear here until they start.</span>
-          </div>
-        ) : (
-          <div className="row-list">
-            {scheduledRequests.map((req) => {
-              const isOwner =
-                req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
-              const canCancel =
-                isOwner ||
-                currentUser.role === 'ADMIN' ||
-                currentUser.role === 'APPROVER';
-              const startsInMs = req.scheduledStartAt
-                ? Date.parse(req.scheduledStartAt) - Date.now()
-                : 0;
-
-              return (
-                <div key={req.id} className="lease-row">
-                  <div className="lease-top">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="lease-heading">
-                        <span className="lease-group">{req.groupName}</span>
-                        <span className="pill pill-scheduled">
-                          {startsInMs > 0
-                            ? `Starts in ${formatRelativeDuration(startsInMs)}`
-                            : 'Starting soon'}
-                        </span>
-                      </div>
-                      <div className="lease-meta tabular">
-                        <span>{req.requesterEmail}</span>
-                        {req.scheduledStartAt && (
-                          <span title={`UTC: ${req.scheduledStartAt}`}>
-                            {formatTimestampInZone(req.scheduledStartAt, req.timeZone)} ({req.durationMinutes}m)
+                return (
+                  <div key={req.id} className="lease-row">
+                    <div className="lease-top">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="lease-heading">
+                          <span className="lease-group">{req.groupName}</span>
+                          <span className="status-inline status-inline--ok">
+                            <span className="dot dot--green" />
+                            Active
                           </span>
-                        )}
-                        {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
-                        {req.ticketId && <span>Ticket: {req.ticketId}</span>}
-                        {req.sourceOrphanFindingId && <span>Converted from orphan</span>}
+                          {req.isBreakGlass && (
+                            <span className="pill pill-denied">Break-glass</span>
+                          )}
+                        </div>
+                        <div className="lease-meta">
+                          <span>{req.requesterEmail}</span>
+                          {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
+                          {req.ticketId && <span>Ticket {req.ticketId}</span>}
+                          {req.grantType === 'RECURRING_INSTANCE' && (
+                            <span>Recurring schedule</span>
+                          )}
+                          {req.sourceOrphanFindingId && <span>Converted from orphan</span>}
+                          {req.approverEmail && <span>Approved by {req.approverEmail}</span>}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="lease-actions">
-                      {canCancel && (
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setCancelTarget(req)}
-                        >
-                          Cancel
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <p className="lease-note">{req.justification}</p>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Pending Approvals */}
-      <section className="surface-card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Pending approvals</h2>
-            <p className="card-subtitle">Requests waiting for peer review</p>
-          </div>
-          <span
-            className={`pill ${pendingRequests.length > 0 ? 'pill-pending' : 'pill-neutral'} tabular`}
-          >
-            {pendingRequests.length} pending
-          </span>
-        </div>
-
-        {pendingRequests.length === 0 ? (
-          <div className="empty-state">
-            <div className="empty-state-title">Nothing waiting</div>
-            <span>All access requests have been reviewed.</span>
-          </div>
-        ) : (
-          <div className="row-list">
-            {pendingRequests.map((req) => {
-              const isSelfRequest =
-                req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
-              const approvals = req.approvals || [];
-              const requiredCount =
-                req.requiredApprovals && req.requiredApprovals >= 2 ? req.requiredApprovals : 1;
-              const alreadyApprovedByMe = approvals.some(
-                (a) => a.approverEmail.toLowerCase() === currentUser.email.toLowerCase()
-              );
-
-              return (
-                <div key={req.id} className="lease-row">
-                  <div className="lease-top">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="lease-heading">
-                        <span className="lease-group">{req.groupName}</span>
-                        {requiredCount >= 2 ? (
-                          <span className="pill pill-pending tabular">
-                            {approvals.length}/{requiredCount} approved
-                          </span>
-                        ) : req.scheduledStartAt ? (
-                          <span className="pill pill-scheduled">Scheduled</span>
-                        ) : null}
-                      </div>
-                      <div className="lease-meta tabular">
-                        <span>{req.requesterEmail}</span>
-                        <span>{req.durationMinutes}m</span>
-                        {req.scheduledStartAt && (
-                          <span>
-                            Starts {formatTimestampInZone(req.scheduledStartAt, req.timeZone)}
-                          </span>
-                        )}
-                        {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
-                        {req.ticketId && <span>Ticket: {req.ticketId}</span>}
-                        {approvals.length > 0 && (
-                          <span>
-                            First reviewer: {approvals.map((a) => a.approverEmail).join(', ')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="lease-actions">
-                      {isSelfRequest ? (
-                        <>
-                          <span className="text-muted" style={{ fontSize: '0.84rem' }}>
-                            Waiting for peer
-                          </span>
+                      <div className="lease-actions">
+                        {canExtend && (
                           <button
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            className="btn btn-secondary btn-sm tabular"
+                            disabled={extendingId === req.id}
+                            onClick={() => handleExtend(req.id)}
+                          >
+                            <Plus size={13} />
+                            30m
+                          </button>
+                        )}
+                        {canRevoke && (
+                          <button
+                            type="button"
+                            className="action-link action-link--danger"
+                            onClick={() => setRevokeTarget(req)}
+                          >
+                            Revoke
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="lease-note">{req.justification}</p>
+
+                    {req.expiresAt && (
+                      <LeaseTimer
+                        expiresAt={req.expiresAt}
+                        durationMinutes={req.durationMinutes}
+                        onExpired={fetchRequests}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Scheduled PAM Windows */}
+      <section className="section-block">
+        <div className="section-bar">
+          <h2 className="section-title">Scheduled PAM windows</h2>
+          <span className="section-meta tabular">
+            {scheduledRequests.length === 0
+              ? 'None queued'
+              : `${scheduledRequests.length} scheduled`}
+          </span>
+        </div>
+
+        <div className="surface-card">
+          {scheduledRequests.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-state-title">No scheduled windows</div>
+              <span>Approved future maintenance windows will queue here until start time.</span>
+            </div>
+          ) : (
+            <div className="row-list">
+              {scheduledRequests.map((req) => {
+                const isOwner =
+                  req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
+                const canCancel =
+                  isOwner ||
+                  currentUser.role === 'ADMIN' ||
+                  currentUser.role === 'APPROVER';
+                const startsInMs = req.scheduledStartAt
+                  ? Date.parse(req.scheduledStartAt) - Date.now()
+                  : 0;
+
+                return (
+                  <div key={req.id} className="lease-row">
+                    <div className="lease-top">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="lease-heading">
+                          <span className="lease-group">{req.groupName}</span>
+                          {req.scheduledStartAt && (
+                            <span className="status-inline status-inline--info tabular">
+                              {formatTimestampInZone(req.scheduledStartAt, req.timeZone)} (
+                              {req.durationMinutes}m)
+                            </span>
+                          )}
+                        </div>
+                        <div className="lease-meta tabular">
+                          <span>{req.requesterEmail}</span>
+                          <span>
+                            {startsInMs > 0
+                              ? `Starts in ${formatRelativeDuration(startsInMs)}`
+                              : 'Starting soon'}
+                          </span>
+                          {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
+                          {req.ticketId && <span>Ticket {req.ticketId}</span>}
+                          {req.sourceOrphanFindingId && <span>Converted from orphan</span>}
+                        </div>
+                      </div>
+
+                      <div className="lease-actions">
+                        {canCancel && (
+                          <button
+                            type="button"
+                            className="action-link action-link--muted"
                             onClick={() => setCancelTarget(req)}
                           >
                             Cancel
                           </button>
-                        </>
-                      ) : alreadyApprovedByMe ? (
-                        <span className="pill pill-active">
-                          <Check size={13} />
-                          Approved ({approvals.length}/{requiredCount})
-                        </span>
-                      ) : isAuthorizedToApprove ? (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-success btn-sm"
-                            onClick={() => {
-                              setReviewNote('');
-                              setReviewModal({ request: req, action: 'approve' });
-                            }}
-                          >
-                            <Check size={14} />
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => {
-                              setReviewNote('');
-                              setReviewModal({ request: req, action: 'deny' });
-                            }}
-                          >
-                            <X size={14} />
-                            Deny
-                          </button>
-                        </>
-                      ) : (
-                        <span className="text-muted" style={{ fontSize: '0.84rem' }}>
-                          Waiting for approver
-                        </span>
-                      )}
+                        )}
+                      </div>
                     </div>
+                    <p className="lease-note">{req.justification}</p>
                   </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
 
-                  <p className="lease-note">{req.justification}</p>
-                </div>
-              );
-            })}
-          </div>
-        )}
+      {/* Pending Approvals */}
+      <section className="section-block">
+        <div className="section-bar">
+          <h2 className="section-title">Pending approvals</h2>
+          <span className="section-meta tabular">
+            {pendingRequests.length === 0
+              ? 'All caught up'
+              : `${pendingRequests.length} waiting`}
+          </span>
+        </div>
+
+        <div className="surface-card">
+          {pendingRequests.length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-state-title">Nothing waiting</div>
+              <span>All access requests have been reviewed.</span>
+            </div>
+          ) : (
+            <div className="row-list">
+              {pendingRequests.map((req) => {
+                const isSelfRequest =
+                  req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
+                const approvals = req.approvals || [];
+                const requiredCount =
+                  req.requiredApprovals && req.requiredApprovals >= 2
+                    ? req.requiredApprovals
+                    : 1;
+                const alreadyApprovedByMe = approvals.some(
+                  (a) => a.approverEmail.toLowerCase() === currentUser.email.toLowerCase()
+                );
+
+                return (
+                  <div key={req.id} className="lease-row">
+                    <div className="lease-top">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="lease-heading">
+                          <span className="lease-group">{req.groupName}</span>
+                          {requiredCount >= 2 ? (
+                            <span className="status-inline status-inline--warn tabular">
+                              <span className="dot dot--amber" />
+                              {approvals.length}/{requiredCount} approved
+                            </span>
+                          ) : req.scheduledStartAt ? (
+                            <span className="status-inline status-inline--info">Scheduled</span>
+                          ) : null}
+                        </div>
+                        <div className="lease-meta tabular">
+                          <span>{req.requesterEmail}</span>
+                          <span>{req.durationMinutes}m</span>
+                          {req.scheduledStartAt && (
+                            <span>
+                              Starts {formatTimestampInZone(req.scheduledStartAt, req.timeZone)}
+                            </span>
+                          )}
+                          {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
+                          {req.ticketId && <span>Ticket {req.ticketId}</span>}
+                          {approvals.length > 0 && (
+                            <span>
+                              First reviewer: {approvals.map((a) => a.approverEmail).join(', ')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="lease-actions">
+                        {isSelfRequest ? (
+                          <>
+                            <span className="text-muted" style={{ fontSize: '0.8125rem' }}>
+                              Waiting for peer
+                            </span>
+                            <button
+                              type="button"
+                              className="action-link action-link--muted"
+                              onClick={() => setCancelTarget(req)}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : alreadyApprovedByMe ? (
+                          <span className="status-inline status-inline--ok">
+                            <Check size={14} />
+                            Approved ({approvals.length}/{requiredCount})
+                          </span>
+                        ) : isAuthorizedToApprove ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => {
+                                setReviewNote('');
+                                setReviewModal({ request: req, action: 'approve' });
+                              }}
+                            >
+                              <Check size={14} />
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="action-link action-link--muted"
+                              onClick={() => {
+                                setReviewNote('');
+                                setReviewModal({ request: req, action: 'deny' });
+                              }}
+                            >
+                              <X size={13} />
+                              Deny
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-muted" style={{ fontSize: '0.8125rem' }}>
+                            Waiting for approver
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="lease-note">{req.justification}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
 
       <Modal

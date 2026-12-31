@@ -19,6 +19,7 @@ interface RequestProps {
   maxScheduledLeadDays?: number;
   refreshTrigger?: number;
   onEligibleCountChange?: (count: number) => void;
+  embeddedInDrawer?: boolean;
 }
 
 export default function Request({
@@ -30,7 +31,8 @@ export default function Request({
   spaceAutoApproval = false,
   maxScheduledLeadDays = 30,
   refreshTrigger = 0,
-  onEligibleCountChange
+  onEligibleCountChange,
+  embeddedInDrawer = false
 }: RequestProps) {
   const [groups, setGroups] = useState<WorkspaceGroup[]>([]);
   const [selectedGroup, setSelectedGroup] = useState<string>('');
@@ -218,19 +220,8 @@ export default function Request({
   const requiresTwoPeers =
     (selectedPolicy?.requiredApprovals || 1) >= 2 && !isSelectedAutoApproved;
 
-  return (
-    <section
-      className={`surface-card ${isBreakGlass ? 'surface-card--danger' : ''}`}
-      aria-label="Request access"
-    >
-      <div className="card-header">
-        <div>
-          <h2 className="card-title">Request access</h2>
-          <p className="card-subtitle">Immediate JIT or scheduled PAM grant window</p>
-        </div>
-      </div>
-
-      <form className="card-body" onSubmit={handleSubmit}>
+  const formContent = (
+    <form className={embeddedInDrawer ? '' : 'card-body'} onSubmit={handleSubmit}>
         <div className="field">
           <div className="segmented segmented--full" role="group" aria-label="Grant timing">
             <button
@@ -519,6 +510,24 @@ export default function Request({
           </p>
         </div>
       </form>
+  );
+
+  if (embeddedInDrawer) {
+    return formContent;
+  }
+
+  return (
+    <section
+      className={`surface-card ${isBreakGlass ? 'surface-card--danger' : ''}`}
+      aria-label="Request access"
+    >
+      <div className="card-header">
+        <div>
+          <h2 className="card-title">Request access</h2>
+          <p className="card-subtitle">Immediate JIT or scheduled PAM grant window</p>
+        </div>
+      </div>
+      {formContent}
     </section>
   );
 }

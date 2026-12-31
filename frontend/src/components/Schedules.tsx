@@ -293,51 +293,47 @@ export default function Schedules({
 
   return (
     <div className="stack-lg">
-      <div className="summary-bar" aria-label="Schedule summary">
-        <span className="summary-item">
-          <span className={`dot ${activeCount > 0 ? 'dot--green' : 'dot--neutral'}`} />
-          <strong>{activeCount}</strong> active
-        </span>
-        <span className="summary-item">
-          <span className={`dot ${pendingCount > 0 ? 'dot--amber' : 'dot--neutral'}`} />
-          <strong>{pendingCount}</strong> pending approval
-        </span>
-        <span className="summary-item">
-          <strong>{totalOccurrences}</strong> runs completed
-        </span>
-        {nextUpcoming?.nextRunAt && (
-          <span className="summary-item">
-            Next run: <strong>{formatTimestampInZone(nextUpcoming.nextRunAt, nextUpcoming.timeZone)}</strong>
-          </span>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Recurring schedules</h1>
+          <p className="page-meta tabular">
+            <span>{activeCount} active</span>
+            <span>·</span>
+            <span>{pendingCount} pending approval</span>
+            <span>·</span>
+            <span>{totalOccurrences} runs completed</span>
+            {nextUpcoming?.nextRunAt && (
+              <>
+                <span>·</span>
+                <span>
+                  Next run: {formatTimestampInZone(nextUpcoming.nextRunAt, nextUpcoming.timeZone)}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        {currentUser.role !== 'AUDITOR' && (
+          <div className="page-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setCreateOpen(true)}
+              disabled={eligibleGroups.length === 0}
+            >
+              <Plus size={15} />
+              New schedule
+            </button>
+          </div>
         )}
       </div>
 
       <section className="surface-card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Recurring schedules</h2>
-            <p className="card-subtitle">
-              Approved recurring windows that grant and revoke group membership automatically
-            </p>
-          </div>
-          {currentUser.role !== 'AUDITOR' && (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setCreateOpen(true)}
-              disabled={eligibleGroups.length === 0}
-            >
-              <Plus size={14} />
-              New schedule
-            </button>
-          )}
-        </div>
-
         {scopedSchedules.length === 0 ? (
           <div className="empty-state">
             <div className="empty-state-title">No recurring schedules</div>
             <span>
-              Create a recurring maintenance schedule here or convert a standing account under Attestation.
+              Create a recurring maintenance schedule here or convert a standing account under Orphan Attestation.
             </span>
           </div>
         ) : (
@@ -360,7 +356,10 @@ export default function Schedules({
                       <div className="lease-heading">
                         <span className="lease-group">{sched.name}</span>
                         <span className={`pill ${statusPill(sched.status)}`}>
-                          {sched.status.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
+                          {sched.status
+                            .replace(/_/g, ' ')
+                            .toLowerCase()
+                            .replace(/^\w/, (c) => c.toUpperCase())}
                         </span>
                       </div>
 
@@ -377,7 +376,7 @@ export default function Schedules({
                         )}
                         <span>Until {sched.endsOn.slice(0, 10)}</span>
                         {sched.spaceId && <span>Space: {resolveSpaceLabel(sched.spaceId)}</span>}
-                        {sched.ticketId && <span>Ticket: {sched.ticketId}</span>}
+                        {sched.ticketId && <span>Ticket {sched.ticketId}</span>}
                         {sched.sourceOrphanFindingId && <span>Converted from orphan</span>}
                       </div>
                     </div>
