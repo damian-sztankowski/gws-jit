@@ -15,7 +15,14 @@ import {
   AlertTriangle,
   ArrowLeft
 } from 'lucide-react';
-import { AppConfig, WorkspaceGroup, GroupJitPolicy, SpaceConfig } from '../types.ts';
+import {
+  AppConfig,
+  CompliancePreset,
+  ComplianceProfileId,
+  WorkspaceGroup,
+  GroupJitPolicy,
+  SpaceConfig
+} from '../types.ts';
 import { getAuthHeaders } from '../api.ts';
 import { ConfirmDialog } from './Modal.tsx';
 
@@ -103,8 +110,8 @@ function GroupPolicyChecklist({
                     }}
                   />
                   <div>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 600 }}>{group.name}</div>
-                    <div className="text-mono text-muted" style={{ fontSize: '0.71rem' }}>{group.email}</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 600 }}>{group.name}</div>
+                    <div className="finding-sub">{group.email}</div>
                   </div>
                 </label>
 
@@ -269,6 +276,12 @@ function GroupPolicyChecklist({
           placeholder="Add group email manually (e.g. ops-admins@company.com)..."
           value={manualEmail}
           onChange={(e) => setManualEmail(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              onAddManual();
+            }
+          }}
         />
         <button type="button" className="btn btn-secondary" onClick={onAddManual}>
           <Plus size={14} />
@@ -298,6 +311,20 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
   const [eligibleAttributes, setEligibleAttributes] = useState<string[]>([]);
   const [newAttributeInput, setNewAttributeInput] = useState('');
   const [attestationIntervalDays, setAttestationIntervalDays] = useState(90);
+
+  // Standardized Orphan Governance & Scheduled PAM Policy state
+  const [compliancePresets, setCompliancePresets] = useState<CompliancePreset[]>([]);
+  const [complianceProfile, setComplianceProfile] = useState<ComplianceProfileId>('STANDARD');
+  const [sweepIntervalHours, setSweepIntervalHours] = useState(24);
+  const [staleAccountDays, setStaleAccountDays] = useState(60);
+  const [remediationGraceHours, setRemediationGraceHours] = useState(72);
+  const [autoRemediateSuspended, setAutoRemediateSuspended] = useState(false);
+  const [autoRemediateOverdueOrphans, setAutoRemediateOverdueOrphans] = useState(false);
+  const [maxWaiverDays, setMaxWaiverDays] = useState(90);
+  const [maxScheduledLeadDays, setMaxScheduledLeadDays] = useState(30);
+  const [maxRecurringSpanDays, setMaxRecurringSpanDays] = useState(90);
+  const [protectedPrincipals, setProtectedPrincipals] = useState<string[]>([]);
+  const [newProtectedInput, setNewProtectedInput] = useState('');
 
   const [orphanedAlerts, setOrphanedAlerts] = useState<Record<string, string[]>>({});
   const [attestingGroup, setAttestingGroup] = useState<string | null>(null);
@@ -349,6 +376,18 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
         setAttestationIntervalDays(
           data.attestationIntervalDays !== undefined ? data.attestationIntervalDays : 90
         );
+        if (data.governance) {
+          setComplianceProfile(data.governance.complianceProfile || 'STANDARD');
+          setSweepIntervalHours(data.governance.sweepIntervalHours ?? 24);
+          setStaleAccountDays(data.governance.staleAccountDays ?? 60);
+          setRemediationGraceHours(data.governance.remediationGraceHours ?? 72);
+          setAutoRemediateSuspended(Boolean(data.governance.autoRemediateSuspended));
+          setAutoRemediateOverdueOrphans(Boolean(data.governance.autoRemediateOverdueOrphans));
+          setMaxWaiverDays(data.governance.maxWaiverDays ?? 90);
+          setMaxScheduledLeadDays(data.governance.maxScheduledLeadDays ?? 30);
+          setMaxRecurringSpanDays(data.governance.maxRecurringSpanDays ?? 90);
+          setProtectedPrincipals(data.governance.protectedPrincipals || []);
+        }
       } else {
         showToast(data.error || 'Failed to load configuration.', 'error');
       }
@@ -384,11 +423,37 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
     }
   };
 
+  const fetchPresets = async () => {
+    try {
+      const res = await fetch('/api/governance/presets', { headers: getAuthHeaders() });
+      if (res.ok) {
+        setCompliancePresets(await res.json());
+      }
+    } catch {
+      // Non-fatal
+    }
+  };
+
   useEffect(() => {
     fetchConfig();
     fetchSpaces();
     fetchGroups();
+    fetchPresets();
   }, []);
+
+  const applyCompliancePreset = (preset: CompliancePreset) => {
+    setComplianceProfile(preset.id);
+    setAttestationIntervalDays(preset.attestationIntervalDays);
+    setSweepIntervalHours(preset.governance.sweepIntervalHours);
+    setStaleAccountDays(preset.governance.staleAccountDays);
+    setRemediationGraceHours(preset.governance.remediationGraceHours);
+    setAutoRemediateSuspended(preset.governance.autoRemediateSuspended);
+    setAutoRemediateOverdueOrphans(preset.governance.autoRemediateOverdueOrphans);
+    setMaxWaiverDays(preset.governance.maxWaiverDays);
+    setMaxScheduledLeadDays(preset.governance.maxScheduledLeadDays);
+    setMaxRecurringSpanDays(preset.governance.maxRecurringSpanDays);
+    showToast(`Loaded ${preset.name} baseline. Click Save changes to apply.`, 'info');
+  };
 
   const addManualGroup = (
     rawEmail: string,
@@ -529,6 +594,10 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
     setSaving(true);
 
     try {
+      const safeAttestationDays = Math.max(
+        1,
+        Math.min(3650, Math.floor(Number(attestationIntervalDays) || 90))
+      );
       const payload: Record<string, unknown> = {
         mode,
         domain,
@@ -538,7 +607,19 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
         groupPolicies,
         webhookUrl,
         eligibleAttributes,
-        attestationIntervalDays
+        attestationIntervalDays: safeAttestationDays,
+        governance: {
+          complianceProfile,
+          sweepIntervalHours: Math.max(1, Math.min(720, Math.floor(Number(sweepIntervalHours) || 24))),
+          staleAccountDays: Math.max(7, Math.min(365, Math.floor(Number(staleAccountDays) || 60))),
+          remediationGraceHours: Math.max(1, Math.min(720, Math.floor(Number(remediationGraceHours) || 72))),
+          autoRemediateSuspended,
+          autoRemediateOverdueOrphans,
+          maxWaiverDays: Math.max(1, Math.min(180, Math.floor(Number(maxWaiverDays) || 90))),
+          maxScheduledLeadDays: Math.max(1, Math.min(180, Math.floor(Number(maxScheduledLeadDays) || 30))),
+          maxRecurringSpanDays: Math.max(7, Math.min(365, Math.floor(Number(maxRecurringSpanDays) || 90))),
+          protectedPrincipals
+        }
       };
 
       if (authMethod === 'json') {
@@ -717,11 +798,11 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
         <table className="data-table">
           <thead>
             <tr>
-              <th>Group</th>
-              <th>Mode</th>
-              <th>Last certified</th>
-              <th>Next due</th>
-              <th style={{ textAlign: 'right' }}>Action</th>
+              <th scope="col">Group</th>
+              <th scope="col">Mode</th>
+              <th scope="col">Last certified</th>
+              <th scope="col">Next due</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -734,7 +815,7 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
               return (
                 <tr key={policy.groupEmail}>
                   <td>
-                    <div className="text-mono" style={{ fontWeight: 600, fontSize: '0.76rem' }}>{policy.groupEmail}</div>
+                    <div style={{ fontWeight: 600 }}>{policy.groupEmail}</div>
                     {orphaned && orphaned.length > 0 && (
                       <div className="orphan-list">
                         {orphaned.map((memberEmail) => {
@@ -745,7 +826,6 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
                               <button
                                 type="button"
                                 className="btn btn-danger btn-sm"
-                                style={{ height: '22px', padding: '0 0.45rem', fontSize: '0.68rem' }}
                                 disabled={remediatingKey === key}
                                 onClick={() =>
                                   handleRemediateOrphan(policy.groupEmail, memberEmail, spaceId)
@@ -774,21 +854,21 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
                     </div>
                   </td>
                   <td className="tabular">
-                    <div style={{ fontSize: '0.8rem' }}>
+                    <div>
                       {policy.lastCertifiedAt
                         ? new Date(policy.lastCertifiedAt).toLocaleDateString()
                         : 'Never'}
                     </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                    <div className="finding-sub">
                       {policy.lastCertifiedBy || '—'}
                     </div>
                   </td>
                   <td className="tabular">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <span className={`pill ${isOverdue ? 'pill-denied' : 'pill-active'}`}>
                         {isOverdue ? 'Overdue' : 'Compliant'}
                       </span>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                      <span className="text-muted">
                         {policy.attestationDueAt
                           ? new Date(policy.attestationDueAt).toLocaleDateString()
                           : '—'}
@@ -1071,6 +1151,16 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
                     onChange={(e) =>
                       setNewAttributeInput(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const val = newAttributeInput.trim().toLowerCase();
+                        if (val && !eligibleAttributes.includes(val)) {
+                          setEligibleAttributes([...eligibleAttributes, val]);
+                          setNewAttributeInput('');
+                        }
+                      }
+                    }}
                   />
                   <button
                     type="button"
@@ -1129,6 +1219,227 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
                     value={attestationIntervalDays}
                     onChange={(e) => setAttestationIntervalDays(Number(e.target.value))}
                   />
+                </div>
+              </div>
+
+              <div className="card-section stack-md">
+                <div>
+                  <h4 className="section-heading">Orphan attestation & scheduled PAM compliance pack</h4>
+                  <p className="section-desc">
+                    Standardize orphan detection cadence, SLA remediation windows, and scheduled PAM bounds.
+                  </p>
+                </div>
+
+                {compliancePresets.length > 0 && (
+                  <div className="field">
+                    <span className="field-label">Standardized compliance profile</span>
+                    <div className="segmented segmented--full" role="group" aria-label="Compliance profile preset">
+                      {compliancePresets.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className={`segmented-btn ${complianceProfile === preset.id ? 'active' : ''}`}
+                          onClick={() => applyCompliancePreset(preset)}
+                          title={preset.description}
+                        >
+                          {preset.id.replace('_', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="gov-grid">
+                  <div className="field">
+                    <label htmlFor="sweepIntervalHours" className="field-label">
+                      Orphan sweep cadence (hours)
+                    </label>
+                    <input
+                      id="sweepIntervalHours"
+                      type="number"
+                      min={1}
+                      max={720}
+                      className="input tabular"
+                      value={sweepIntervalHours}
+                      onChange={(e) => {
+                        setSweepIntervalHours(Number(e.target.value));
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="staleAccountDays" className="field-label">
+                      Stale account threshold (days)
+                    </label>
+                    <input
+                      id="staleAccountDays"
+                      type="number"
+                      min={7}
+                      max={365}
+                      className="input tabular"
+                      value={staleAccountDays}
+                      onChange={(e) => {
+                        setStaleAccountDays(Number(e.target.value));
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="remediationGraceHours" className="field-label">
+                      Attestation SLA grace (hours)
+                    </label>
+                    <input
+                      id="remediationGraceHours"
+                      type="number"
+                      min={1}
+                      max={720}
+                      className="input tabular"
+                      value={remediationGraceHours}
+                      onChange={(e) => {
+                        setRemediationGraceHours(Number(e.target.value));
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="maxWaiverDays" className="field-label">
+                      Max waiver exception (days)
+                    </label>
+                    <input
+                      id="maxWaiverDays"
+                      type="number"
+                      min={1}
+                      max={180}
+                      className="input tabular"
+                      value={maxWaiverDays}
+                      onChange={(e) => {
+                        setMaxWaiverDays(Number(e.target.value));
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="maxScheduledLeadDays" className="field-label">
+                      Max scheduled grant lead time (days)
+                    </label>
+                    <input
+                      id="maxScheduledLeadDays"
+                      type="number"
+                      min={1}
+                      max={180}
+                      className="input tabular"
+                      value={maxScheduledLeadDays}
+                      onChange={(e) => {
+                        setMaxScheduledLeadDays(Number(e.target.value));
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="maxRecurringSpanDays" className="field-label">
+                      Max recurring schedule span (days)
+                    </label>
+                    <input
+                      id="maxRecurringSpanDays"
+                      type="number"
+                      min={7}
+                      max={365}
+                      className="input tabular"
+                      value={maxRecurringSpanDays}
+                      onChange={(e) => {
+                        setMaxRecurringSpanDays(Number(e.target.value));
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="toggle-row">
+                  <div>
+                    <div className="toggle-row-title">Auto-remediate suspended / archived accounts</div>
+                    <div className="toggle-row-desc">
+                      Immediately remove suspended Workspace accounts from privileged groups during sweeps
+                    </div>
+                  </div>
+                  <label className="switch">
+                    <input
+                      type="checkbox"
+                      checked={autoRemediateSuspended}
+                      onChange={(e) => {
+                        setAutoRemediateSuspended(e.target.checked);
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                    <span className="switch-track" />
+                  </label>
+                </div>
+
+                <div className="toggle-row">
+                  <div>
+                    <div className="toggle-row-title">Auto-remediate SLA-overdue orphans</div>
+                    <div className="toggle-row-desc">
+                      Automatically strip unattested standing memberships once remediation grace window expires
+                    </div>
+                  </div>
+                  <label className="switch">
+                    <input
+                      type="checkbox"
+                      checked={autoRemediateOverdueOrphans}
+                      onChange={(e) => {
+                        setAutoRemediateOverdueOrphans(e.target.checked);
+                        setComplianceProfile('CUSTOM');
+                      }}
+                    />
+                    <span className="switch-track" />
+                  </label>
+                </div>
+
+                <div className="field">
+                  <label className="field-label">Protected break-glass / operator principals</label>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginBottom: '0.5rem' }}>
+                    {protectedPrincipals.length === 0 ? (
+                      <span className="field-hint">Only default superadmin & delegated operator are exempt.</span>
+                    ) : (
+                      protectedPrincipals.map((email) => (
+                        <span key={email} className="tag-chip">
+                          {email}
+                          <button
+                            type="button"
+                            className="tag-chip-remove"
+                            onClick={() =>
+                              setProtectedPrincipals(protectedPrincipals.filter((p) => p !== email))
+                            }
+                            aria-label={`Remove protected principal ${email}`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <div className="field-row">
+                    <input
+                      type="email"
+                      className="input"
+                      placeholder="breakglass-vault@company.com"
+                      value={newProtectedInput}
+                      onChange={(e) => setNewProtectedInput(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        const clean = newProtectedInput.trim().toLowerCase();
+                        if (clean && clean.includes('@') && !protectedPrincipals.includes(clean)) {
+                          setProtectedPrincipals([...protectedPrincipals, clean]);
+                          setNewProtectedInput('');
+                        }
+                      }}
+                    >
+                      <Plus size={14} />
+                      Add exempt
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1198,12 +1509,12 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
                     <table className="data-table">
                       <thead>
                         <tr>
-                          <th>Space</th>
-                          <th>Domain</th>
-                          <th>Operator</th>
-                          <th>Approval</th>
-                          <th>Webhook</th>
-                          <th style={{ textAlign: 'right' }}>Actions</th>
+                          <th scope="col">Space</th>
+                          <th scope="col">Domain</th>
+                          <th scope="col">Operator</th>
+                          <th scope="col">Approval</th>
+                          <th scope="col">Webhook</th>
+                          <th scope="col" style={{ textAlign: 'right' }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1413,6 +1724,11 @@ export default function SettingsView({ showToast, onConfigUpdated }: SettingsPro
                           value={spaceServiceAccountJson}
                           onChange={(e) => setSpaceServiceAccountJson(e.target.value)}
                         />
+                        {editingSpace?.hasServiceAccount && (
+                          <p className="field-hint" style={{ color: 'var(--emerald-ink)' }}>
+                            Space credentials configured on server. Leave blank to keep existing credentials.
+                          </p>
+                        )}
                       </div>
                     )}
 

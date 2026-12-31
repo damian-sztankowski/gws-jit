@@ -1,0 +1,33 @@
+services:
+  gws-jit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gws-jit-portal:local
+    container_name: gws-jit-portal
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      AUTH_MODE: "${AUTH_MODE:-LOCAL}"
+      DATABASE_ENGINE: "${DATABASE_ENGINE:-JSON}"
+      JIT_DB_PATH: "/app/data/db.json"
+      REQUIRE_KEYLESS_DWD: "${REQUIRE_KEYLESS_DWD:-false}"
+      CRON_SECRET: "${CRON_SECRET:-change-me-to-a-32-char-high-entropy-cron-secret}"
+    volumes:
+      - gws_jit_data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/readyz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  gws_jit_data:

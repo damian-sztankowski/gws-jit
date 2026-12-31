@@ -1,14 +1,30 @@
 import { useState } from 'react';
 import AnimatedLogo from './AnimatedLogo.tsx';
 import { User } from '../types.ts';
-import { Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-react';
+import { ColorScheme } from '../theme.ts';
+import { Eye, EyeOff, AlertCircle, ShieldAlert, RefreshCw, Sun, Moon } from 'lucide-react';
 
 interface LoginProps {
   onLoginSuccess: (token: string, user: User) => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
+  authMode?: string;
+  showBootstrapHint?: boolean;
+  iapError?: string | null;
+  onRetryAuth?: () => void;
+  colorScheme: ColorScheme;
+  onToggleColorScheme: () => void;
 }
 
-export default function Login({ onLoginSuccess, showToast }: LoginProps) {
+export default function Login({
+  onLoginSuccess,
+  showToast,
+  authMode = 'LOCAL',
+  showBootstrapHint = false,
+  iapError = null,
+  onRetryAuth,
+  colorScheme,
+  onToggleColorScheme
+}: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -18,7 +34,7 @@ export default function Login({ onLoginSuccess, showToast }: LoginProps) {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
-      setError('Work email and password are required.');
+      setError('Email and password are required.');
       return;
     }
     setLoading(true);
@@ -32,14 +48,14 @@ export default function Login({ onLoginSuccess, showToast }: LoginProps) {
       });
       const data = await res.json();
       if (res.ok && data.token) {
-        showToast(`Authenticated as ${data.user.email}`, 'success');
+        showToast(`Signed in as ${data.user.email}`, 'success');
         onLoginSuccess(data.token, data.user);
       } else {
-        setError(data.error || 'Authentication failed. Check your credentials.');
+        setError(data.error || 'Invalid email or password.');
       }
     } catch {
-      setError('Unable to reach the JIT access service.');
-      showToast('Network error during authentication.', 'error');
+      setError('Could not reach the server.');
+      showToast('Network error during sign-in.', 'error');
     } finally {
       setLoading(false);
     }
@@ -51,155 +67,143 @@ export default function Login({ onLoginSuccess, showToast }: LoginProps) {
     setError('');
   };
 
+  const isIapMode = authMode === 'IAP';
+
   return (
-    <div className="vault-layout">
-      {/* Left Architectural Security Brief */}
-      <aside className="vault-brief">
-        <div className="vault-brand">
-          <AnimatedLogo size={30} />
-          <span className="vault-brand-title">GWS JIT</span>
-          <span className="vault-brand-tag">Workspace PAM</span>
-        </div>
+    <div className="auth-page">
+      <div className="auth-theme-toggle">
+        <button
+          type="button"
+          className="icon-btn icon-btn--bordered"
+          onClick={onToggleColorScheme}
+          title={colorScheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-label={colorScheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        >
+          {colorScheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+        </button>
+      </div>
 
-        <div className="vault-hero">
-          <h1 className="vault-headline">
-            Zero standing privileges for Google Workspace.
+      <main className="auth-card">
+        <div className="auth-header">
+          <AnimatedLogo size={34} />
+          <h1 className="auth-title">
+            {isIapMode ? 'SSO sign-in required' : 'Sign in to GWS JIT'}
           </h1>
-          <p className="vault-lead">
-            Replace permanent Super Admin assignments with audited, time-bounded group elevations backed by peer quorum and automatic revocation.
+          <p className="auth-subtitle">
+            {isIapMode
+              ? 'Authentication is managed by Google Cloud Identity-Aware Proxy.'
+              : 'Temporary privileged access and orphan attestation for Google Workspace.'}
           </p>
-
-          <div className="vault-specs">
-            <div className="vault-spec-row">
-              <span className="vault-spec-idx">01</span>
-              <div>
-                <div className="vault-spec-title">Ephemeral Directory Grants</div>
-                <div className="vault-spec-desc">
-                  Memberships are provisioned on demand and stripped deterministically when the TTL expires.
-                </div>
-              </div>
-            </div>
-
-            <div className="vault-spec-row">
-              <span className="vault-spec-idx">02</span>
-              <div>
-                <div className="vault-spec-title">Dual-Custody Quorum & Break-Glass</div>
-                <div className="vault-spec-desc">
-                  Enforce single or two-peer approval policies with incident-bound 30m P0 overrides.
-                </div>
-              </div>
-            </div>
-
-            <div className="vault-spec-row">
-              <span className="vault-spec-idx">03</span>
-              <div>
-                <div className="vault-spec-title">Keyless Workload Identity</div>
-                <div className="vault-spec-desc">
-                  Domain-Wide Delegation assertions signed via GCP IAM Credentials without static JSON keys.
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
 
-        <div className="vault-meta-foot">
-          <span className="led led--emerald" />
-          <span>ADMIN DIRECTORY SDK V1</span>
-          <span>·</span>
-          <span>IMMUTABLE AUDIT LEDGER</span>
-        </div>
-      </aside>
+        <div className="auth-panel">
+          {isIapMode ? (
+            <>
+              <div className="callout callout--danger" role="alert">
+                <ShieldAlert size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  {iapError ||
+                    'Your IAP session could not be verified or your account has not been added to gws-jit yet.'}
+                </span>
+              </div>
 
-      {/* Right Authentication Form */}
-      <main className="vault-form-pane">
-        <div className="vault-form-box">
-          <div>
-            <div className="eyebrow" style={{ marginBottom: '0.4rem' }}> Operator Authentication </div>
-            <h2 style={{ fontSize: '1.35rem', fontWeight: 700 }}>Sign in to console</h2>
-            <p className="field-hint" style={{ marginTop: '0.25rem' }}>
-              Enter your directory credentials to request or review group elevations.
-            </p>
-          </div>
-
-          {error && (
-            <div className="callout callout--danger" role="alert">
-              <AlertCircle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleLogin}>
-            <div className="field">
-              <label htmlFor="email" className="field-label">Work email</label>
-              <input
-                id="email"
-                type="email"
-                className="input"
-                placeholder="operator@company.com"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="password" className="field-label">Password</label>
-              <div className="input-wrap">
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  className="input input--with-trail"
-                  placeholder="••••••••••••"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
+              {onRetryAuth && (
                 <button
                   type="button"
-                  className="input-trail-btn"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="btn btn-primary btn-block"
+                  onClick={onRetryAuth}
                 >
-                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                  <RefreshCw size={14} />
+                  Retry verification
                 </button>
-              </div>
-            </div>
+              )}
+            </>
+          ) : (
+            <>
+              {error && (
+                <div className="callout callout--danger" role="alert">
+                  <AlertCircle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                  <span>{error}</span>
+                </div>
+              )}
 
-            <button
-              type="submit"
-              className="btn btn-primary btn-block"
-              style={{ marginTop: '1.35rem' }}
-              disabled={loading}
-            >
-              {loading ? 'Verifying credentials...' : 'Sign in'}
-              {!loading && <ArrowRight size={14} />}
-            </button>
-          </form>
+              <form onSubmit={handleLogin}>
+                <div className="field">
+                  <label htmlFor="email" className="field-label">Email</label>
+                  <input
+                    id="email"
+                    type="email"
+                    className="input"
+                    placeholder="you@company.com"
+                    autoComplete="email"
+                    autoFocus
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                  />
+                </div>
 
-          <div className="vault-sandbox-strip">
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ink-900)' }}>
-                Bootstrap Administrator
-              </div>
-              <div className="text-mono text-muted" style={{ fontSize: '0.69rem' }}>
-                superadmin@company.com
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleQuickFill}
-            >
-              Autofill
-            </button>
-          </div>
+                <div className="field">
+                  <label htmlFor="password" className="field-label">Password</label>
+                  <div className="input-wrap">
+                    <input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      className="input input--with-trail"
+                      placeholder="••••••••"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                    />
+                    <button
+                      type="button"
+                      className="input-trail-btn"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                  </div>
+                </div>
 
-          <p className="field-hint" style={{ fontSize: '0.7rem' }}>
-            Rotate the default bootstrap password under <strong>Identities</strong> prior to production deployment, or enforce <code>AUTH_MODE=IAP</code> behind Google Cloud IAP.
-          </p>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-block"
+                  style={{ marginTop: '1.15rem' }}
+                  disabled={loading}
+                >
+                  {loading ? 'Signing in...' : 'Continue'}
+                </button>
+              </form>
+            </>
+          )}
         </div>
+
+        {!isIapMode && showBootstrapHint && (
+          <>
+            <div className="auth-dev-bar">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.875rem', fontWeight: 600 }}>Local sandbox admin</div>
+                <div className="text-muted" style={{ fontSize: '0.82rem' }}>
+                  superadmin@company.com
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleQuickFill}
+              >
+                Use credentials
+              </button>
+            </div>
+
+            <p className="auth-footer">
+              Change the default password under Users before production use, or enable{' '}
+              <code>AUTH_MODE=IAP</code>.
+            </p>
+          </>
+        )}
       </main>
     </div>
   );

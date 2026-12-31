@@ -17,8 +17,10 @@ Evaluate the portal locally in **MOCK** mode in seconds:
 git clone https://github.com/damian-sztankowski/gws-jit.git && cd gws-jit && npm install && npm run dev
 ```
 
-Or run via Docker:
+Or run via Docker / Docker Compose:
 ```bash
+docker compose up -d --build
+# or standalone Docker:
 docker build -t gws-jit . && docker run -p 8080:8080 gws-jit
 ```
 
@@ -36,29 +38,32 @@ Navigate to **http://localhost:3000** (or `http://localhost:8080` for Docker). D
 - [In-App Documentation Viewer](#in-app-documentation-viewer)
 - [Multi-Tenant Spaces & Delegated Operator Spaces](#multi-tenant-spaces--delegated-operator-spaces)
 - [Webhook Notifications](#webhook-notifications)
-- [Access Reviews & Policy Attestation](#access-reviews--policy-attestation)
+- [Scheduled PAM Grants & Recurring Windows](#scheduled-pam-grants--recurring-windows)
+- [Orphaned Account Attestation & Compliance Governance Pack](#orphaned-account-attestation--compliance-governance-pack)
 - [Manual Data Refresh](#manual-data-refresh)
 
 ---
 
 ## Key Features
 
-- **Self-Service Requests & Ticket Tracking:** Choose an eligible group, attach an incident/ticket ID (`INC-1234`), justify the business need, and select policy-bounded durations (30m–4h) with `+30m` live session extensions.
-- **Dual-Custody & Tier-0 Peer Quorum:** Enforce 1-peer or 2-peer independent approvals with reviewer notes; requesters can never approve their own requests.
+- **Self-Service JIT & Scheduled PAM Grants:** Submit immediate elevations (30m–4h with `+30m` extensions), pre-approved future **Scheduled PAM Grants** (IANA timezone & DST-safe), or governed **Recurring PAM Schedules** (`DAILY` / `WEEKLY` / `MONTHLY`) with automatic activation and revocation.
+- **Dual-Custody & Tier-0 Peer Quorum:** Enforce 1-peer or 2-peer independent approvals with reviewer notes; requesters can never approve their own requests or recurring schedules.
 - **Emergency Break-Glass Mode:** Eligible on-call responders can activate strict 30-minute break-glass access with mandatory incident ticket tracking and immediate high-priority webhook alerts.
-- **Auto-Revocation & One-Click Orphan Remediation:** Transactional scheduler revokes expired memberships automatically, while Access Reviews detect and remove unauthorized standing members in one click.
+- **Continuous Orphaned Account Attestation & Conversion to Scheduled PAM:** Automated Cloud Scheduler sweeps reconcile live Workspace groups and Directory user health (`STANDING_BYPASS`, `SUSPENDED_ACCOUNT`, `STALE_ACCOUNT`, `UNMAPPED_IDENTITY`, `WAIVER_EXPIRED`), enforce SLA grace windows & optional auto-remediation, and let admins **convert standing/orphaned accounts directly into Scheduled PAM grants** in one governed action.
+- **Standardized Compliance Governance Packs & SHA-256 Evidence:** Built-in `STANDARD`, `SOC2_TYPE2`, `ISO27001`, and `DORA_NIS2` Policy-as-Code packs (`governance-pack/`), offline CLI validation & evidence verification (`npm run pam-pack`), Terraform Cloud Scheduler automation, and hardened Docker Compose packaging.
 - **Enterprise-Ready Architecture:** Zero-trust corporate Single Sign-On (SSO) via Google Cloud Identity-Aware Proxy (IAP), Cloud Armor WAF, and keyless Workload Identity Federation (`signJwt`).
 - **Multi-Storage & Real-Time Stream:** Local JSON database (dev) or Google Cloud Firestore (prod) paired with Server-Sent Events (`/api/events`) for instant UI synchronization.
-- **Central Security Audit Trail:** Searchable, filterable compliance log with formula-safe CSV export.
+- **Readable, Low-Noise Admin Console:** Light-first high-contrast editorial interface (`Inter` + `JetBrains Mono`, optional dark mode toggle, single-line status summaries, clean tables, and native `<dialog>` modals) built for fast operational scanning without dashboard clutter.
+- **Central Security Audit Trail:** Searchable, filterable compliance log with formula-safe CSV export and tamper-evident SHA-256 Compliance Evidence Bundles.
 
 ---
 
 ## Tech Stack
 
-- **Frontend:** React, Vite, TypeScript, Vanilla CSS (Light Modern Minimalist Design System, Inter typography, native `<dialog>` modals, Lucide Icons)
+- **Frontend:** React, Vite, TypeScript, Vanilla CSS (Light-first high-contrast editorial UI with optional dark mode, `Inter` & `JetBrains Mono` typography, native `<dialog>` modals, Lucide icons)
 - **Backend:** Node.js, Express, TypeScript, Zod, Google APIs Client (`googleapis`, `@google-cloud/firestore`, `google-auth-library`)
-- **Containerization:** Multi-stage Docker packaging (React build, TS compilation, and minimal runner)
-- **Local Dev Engine:** `tsx` watch, `concurrently` for running dev servers
+- **Governance & Packaging:** Declarative JSON Schema Policy-as-Code (`governance-pack/`), GitOps CLI (`npm run pam-pack`), Terraform GCP IaC (`main.tf`), and hardened multi-stage Docker / Docker Compose
+- **Local Dev Engine:** `tsx` watch, `concurrently` for running dev servers, Node native test runner (`node:test`)
 
 ---
 
@@ -360,7 +365,9 @@ Workspace APIs require a service account to impersonate an operator to assign an
 4. Click **Add new**.
 5. In the **Client ID** field, enter the Unique numeric Client ID of your **Workspace Delegation Service Account**.
 6. In **OAuth Scopes**, enter:
-   `https://www.googleapis.com/auth/admin.directory.group`
+   - Required (group membership provisioning & orphan detection): `https://www.googleapis.com/auth/admin.directory.group`
+   - Optional (recommended for full orphan account health — `suspended`, `archived`, `lastLoginTime` stale account detection & pre-activation safety checks): `https://www.googleapis.com/auth/admin.directory.user.readonly`
+   *(If `admin.directory.user.readonly` is not yet authorized, the attestation engine degrades gracefully to group-membership orphan detection without disrupting JIT/PAM operations.)*
 7. Click **Authorize**.
 
 ---
@@ -397,21 +404,21 @@ By default, the Workspace API client configuration allows the service account to
 
 The portal enforces strict Role-Based Access Control both in the frontend UI and on all backend REST API endpoints. The system supports four roles:
 
-1. **ADMIN**: 
-   - **Base Privileges**: JIT Requesting (`Allowed`), Peer Approval (`Allowed`), User Management (`Allowed`), Security Auditing (`Allowed`), Portal Settings (`Allowed`).
-   - **UI Views**: Access to all panels: Command Center (with request form), User Accounts tab, and Portal Settings modal. Can view and modify all tenant Spaces.
+1. **ADMIN**:
+   - **Base Privileges**: JIT & Scheduled PAM Requesting (`Allowed`), Peer Approval (`Allowed`), Orphan Attestation & Conversion (`Allowed`), Governance Pack Apply (`Allowed`), User Management (`Allowed`), Security Auditing (`Allowed`), Portal Settings (`Allowed`).
+   - **UI Views**: Access to all views: **Overview**, **Schedules**, **Attestation**, **Audit log**, **Users**, **Settings**, and **Documentation** across all tenant Spaces.
 2. **APPROVER**:
-   - **Capabilities**: Can submit JIT elevation requests for eligible groups and peer-approve/deny independent requests in assigned Spaces (self-approval is strictly blocked).
+   - **Capabilities**: Can submit immediate/scheduled PAM requests and recurring schedules for eligible groups and peer-approve/deny independent requests in assigned Spaces (self-approval is strictly blocked).
 3. **REQUESTER**:
-   - **Capabilities**: Can submit JIT elevation requests, extend eligible active sessions, and early-revoke their own sessions.
+   - **Capabilities**: Can submit immediate/scheduled PAM requests and recurring schedules, extend eligible active sessions, cancel pending/scheduled windows, and early-revoke their own sessions.
 4. **AUDITOR**:
-   - **Capabilities**: Read-only compliance access to active/historical elevations and the Central Security Audit Trail (with CSV export).
+   - **Capabilities**: Read-only compliance access to **Overview**, **Schedules**, **Attestation** (including SHA-256 Evidence JSON & CSV export), and **Audit log** (with formula-safe CSV export).
 
 ---
 
 ## In-App Documentation Viewer
 
-A dedicated **Docs** view in the top navigation bar is accessible to all signed-in users, rendering the operational manual and deployment reference in clean, minimalist editorial typography.
+A dedicated **Documentation** tab in the top navigation bar is accessible to all signed-in users, rendering the system topology, lifecycle diagrams, operator manual, and deployment reference in clean, wide-margin editorial prose (`74ch` measure).
 
 ---
 
@@ -429,9 +436,9 @@ The GWS JIT Portal supports multi-tenant space-based configurations. This allows
 - Edit a user, and check the boxes under **Assigned Spaces** to map them.
 
 ### 3. Space Switching UI
-- Users who are assigned to multiple Spaces will see a **Space Switcher** dropdown in the left sidebar.
-- Selecting a different Space automatically filters the **Dashboard** and **JIT Request** panels to show only the groups, policies, and active/pending requests associated with that Space.
-- Global Admins are automatically granted access to all Spaces and can switch between them at any time.
+- Users assigned to multiple Spaces can switch contexts using the **Workspace** dropdown in the top header.
+- Selecting a different Space automatically filters **Overview**, **Schedules**, and the request form to show only the groups, policies, and requests associated with that Space.
+- Global Admins automatically have access to all Spaces and can switch between them at any time.
 
 ---
 
@@ -451,31 +458,59 @@ You can configure incoming webhooks to alert admins/approvers of pending request
 
 ---
 
-## Access Reviews & Policy Attestation
+## Scheduled PAM Grants & Recurring Windows
 
-To satisfy enterprise security compliance requirements (such as SOC2, ISO 27001), the GWS JIT Portal supports periodic attestation/recertification of JIT policies.
+Eliminate standing admin privileges created for planned maintenance by pre-approving time-bounded future grants:
 
-### 1. Attestation Policy Configuration
-- In **Settings > System Config**, set the **Access Review Attestation Interval (Days)** (e.g. 90 days).
-- Every group policy keeps track of its last certified timestamp and next due date.
-- If a group policy's due date is exceeded, an overdue recertification callout is displayed to operators in the request composer when selecting that group.
+1. **One-Time Scheduled PAM Grants:** Switch the Request Composer to **Scheduled PAM**, pick a date, time, and IANA time zone (DST-aware with UTC execution preview), and submit for peer/quorum review. Approved grants enter `SCHEDULED` status and automatically activate at window start and revoke at window end.
+2. **Recurring PAM Schedules (`/schedules`):** Create `DAILY`, `WEEKLY`, or `MONTHLY` UTC maintenance windows with mandatory end dates (`maxRecurringSpanDays`) and peer/quorum custody. Schedules can be paused, resumed, or revoked at any time.
+3. **Pre-Activation Safety Guards:** Before activating any `SCHEDULED` grant, the transactional scheduler verifies that the group policy still exists, the requester still holds required ABAC tags, and their Google Workspace account is not `suspended` or `archived` (blocking compromised/offboarded accounts with status `FAILED` and a security webhook alert).
 
-### 2. Conducting Reviews & Orphaned Access Detection
-- Administrators can navigate to the **Settings > Access Reviews** tab to view all configured JIT policies grouped by space context.
-- Policies requiring attestation are flagged with red **Overdue** status indicators.
-- When an administrator clicks **"Certify"** on a JIT group policy, the system:
-  1. Resets the certified timestamp and extends the next due date by the attestation interval.
-  2. Queries the Google Workspace Directory API to list current active members.
-  3. Compares the members against active JIT request sessions in the database.
-  4. Identifies **orphaned access**—any direct member in the Google group who does **not** have an active JIT elevation request in the portal database.
-  5. If orphaned access is found, a security warning list is returned to the UI, and a high-priority warning message is pushed to the configured Webhook.
+---
+
+## Orphaned Account Attestation & Compliance Governance Pack
+
+To satisfy **SOC 2 Type II**, **ISO/IEC 27001**, and **EU DORA / NIS2** continuous access governance requirements, `gws-jit` ships a standardized, production-ready package unifying Orphaned Account Attestation with Scheduled PAM Grants:
+
+### 1. Persistent Multi-Signal Orphan Detection
+Scheduled Cloud Scheduler sweeps (`POST /api/internal/cron/attest`) and manual reviews reconcile Google Workspace groups against active PAM grants and Directory account state, classifying persistent findings into:
+- **`STANDING_BYPASS`**: Direct privileged group member with no active JIT/Scheduled PAM grant.
+- **`SUSPENDED_ACCOUNT`** *(CRITICAL)*: Suspended, archived, or missing Workspace account still holding privileged group membership.
+- **`STALE_ACCOUNT`**: Account inactive beyond `staleAccountDays` (e.g., 30–60 days without login).
+- **`UNMAPPED_IDENTITY`**: Privileged group member absent from the PAM governance registry.
+- **`WAIVER_EXPIRED`**: Time-bound exception whose `waivedUntil` timestamp elapsed.
+
+### 2. Closed-Loop Attestation Dispositions
+Under the **Attestation** workspace (`ADMIN` / `AUDITOR`), administrators can resolve each finding via:
+- **Convert to Scheduled PAM:** Immediately strips standing Workspace membership (`Directory.Members.delete()`) and creates a governed one-time **Scheduled PAM Grant** or **Recurring PAM Schedule** linked to the finding (`CONVERTED_TO_SCHEDULED_PAM`).
+- **Remediate (Remove):** Immediately revokes standing membership (or enable policy-driven `autoRemediateSuspended` / `autoRemediateOverdueOrphans` for zero-touch SLA enforcement).
+- **Time-Bound Waiver:** Certifies a justified exception bounded by `maxWaiverDays` (blocked for `SUSPENDED_ACCOUNT`), automatically re-opening once expired.
+
+### 3. Standardized Policy-as-Code Packs, CLI & SHA-256 Compliance Evidence
+Pre-built compliance packs live under [`governance-pack/presets/`](governance-pack/presets/) (`soc2-type2.pack.json`, `iso27001.pack.json`, `dora-nis2.pack.json`) validated against [`governance-pack/schema/pam-governance-pack.schema.json`](governance-pack/schema/pam-governance-pack.schema.json):
+
+```bash
+# Validate Governance Packs offline in CI/CD
+npm run pam-pack -- validate governance-pack/presets/soc2-type2.pack.json governance-pack/presets/iso27001.pack.json governance-pack/presets/dora-nis2.pack.json
+
+# Dry-run diff & apply a Governance Pack to a live deployment
+npm run pam-pack -- apply governance-pack/presets/dora-nis2.pack.json --url https://jit.company.com --token $TOKEN --dry-run
+
+# Trigger a sweep or download & cryptographically verify a SHA-256 Compliance Evidence Bundle
+npm run pam-pack -- evidence --url https://jit.company.com --token $TOKEN --out evidence.json
+npm run pam-pack -- verify-evidence evidence.json
+```
+
+### 4. Production Deployment Bundle
+- **Google Cloud Terraform (`main.tf` + `terraform.tfvars.example`):** Provisions Cloud Run v2, Firestore Native Mode, Cloud Armor WAF, HTTPS Load Balancer + IAP, Secret Manager, and **two** OIDC-authenticated Cloud Scheduler jobs (`gws-jit-expire-scheduler` -> `/api/internal/cron/pam-tick` every minute, and `gws-jit-orphan-attestation-scheduler` -> `/api/internal/cron/attest` every 6 hours by default).
+- **Self-Hosted Docker Compose (`docker-compose.yml`):** Non-root hardened container with dropped Linux capabilities, persistent `/app/data` volume, and `/readyz` health checks (`docker compose up -d --build`).
 
 ---
 
 ## Manual Data Refresh
 
-To trigger immediate synchronization of active requests, configurations, and user lists from the database, use the manual **Refresh** button (represented by a circular arrow icon) in the top-right header next to Settings. 
-Clicking this button spins the icon and pulls the latest status changes instantly without requiring a full browser page reload.
+To trigger immediate synchronization of active requests, recurring schedules, orphan attestation counts, and configurations from the database, click the **Refresh** icon button in the top-right header.
+Clicking this button pulls the latest state instantly without requiring a full browser page reload.
 
 ---
 

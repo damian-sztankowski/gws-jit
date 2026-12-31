@@ -201,11 +201,11 @@ export default function UserManagement({
         <table className="data-table">
           <thead>
             <tr>
-              <th>User</th>
-              <th>Role</th>
-              <th>ABAC attributes</th>
-              <th>Spaces</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
+              <th scope="col">User</th>
+              <th scope="col">Role</th>
+              <th scope="col">ABAC attributes</th>
+              <th scope="col">Spaces</th>
+              <th scope="col" style={{ textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -224,30 +224,39 @@ export default function UserManagement({
             ) : (
               filteredUsers.map((u) => {
                 const isSelf = u.email.toLowerCase() === currentUser.email.toLowerCase();
+                const userInitials = u.name
+                  .split(' ')
+                  .map((p) => p[0])
+                  .join('')
+                  .slice(0, 2)
+                  .toUpperCase();
                 return (
                   <tr key={u.email}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{u.name}</div>
-                      <div className="text-mono text-muted" style={{ fontSize: '0.72rem' }}>{u.email}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                        <span className="avatar">
+                          {userInitials || 'U'}
+                        </span>
+                        <div>
+                          <div style={{ fontWeight: 500 }}>{u.name}</div>
+                          <div className="finding-sub">{u.email}</div>
+                        </div>
+                      </div>
                     </td>
                     <td>
                       <span className={`pill ${rolePillClass(u.role)}`}>{u.role}</span>
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                         {(u.attributes || []).length > 0 ? (
-                          u.attributes.map((attr) => (
-                            <span key={attr} className="tag-chip">
-                              {attr}
-                            </span>
-                          ))
+                          <span className="text-muted">{u.attributes.join(', ')}</span>
                         ) : (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-faint)' }}>—</span>
+                          <span className="text-muted">—</span>
                         )}
                       </div>
                     </td>
                     <td>
-                      <span className="text-muted tabular" style={{ fontSize: '0.78rem' }}>
+                      <span className="text-muted tabular">
                         {u.role === 'ADMIN'
                           ? 'All spaces'
                           : (u.assignedSpaces || []).length > 0
@@ -327,6 +336,7 @@ export default function UserManagement({
               type="email"
               className="input"
               placeholder="name@company.com"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={Boolean(editingUser)}
@@ -341,6 +351,7 @@ export default function UserManagement({
               type="text"
               className="input"
               placeholder="Jane Doe"
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -356,6 +367,7 @@ export default function UserManagement({
               type="password"
               className="input"
               placeholder={editingUser ? 'Leave blank to keep existing password' : 'Minimum 8 characters'}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required={!editingUser}

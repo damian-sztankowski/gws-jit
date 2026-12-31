@@ -1,0 +1,60 @@
+{
+  "apiVersion": "gws-jit.pam/v1",
+  "kind": "PamGovernancePack",
+  "metadata": {
+    "name": "soc2-type2-baseline",
+    "version": "1.0.0",
+    "complianceProfile": "SOC2_TYPE2",
+    "description": "SOC 2 Type II baseline combining 12h orphan attestation sweeps, auto-remediation of suspended accounts, 48h SLA grace, and scheduled PAM windows."
+  },
+  "spec": {
+    "attestationIntervalDays": 90,
+    "eligibleAttributes": ["oncall", "cdt", "security", "readonly"],
+    "governance": {
+      "complianceProfile": "SOC2_TYPE2",
+      "sweepIntervalHours": 12,
+      "staleAccountDays": 45,
+      "remediationGraceHours": 48,
+      "autoRemediateSuspended": true,
+      "autoRemediateOverdueOrphans": false,
+      "maxWaiverDays": 30,
+      "maxScheduledLeadDays": 30,
+      "maxRecurringSpanDays": 90,
+      "protectedPrincipals": ["superadmin@company.com"]
+    },
+    "globalGroupPolicies": [
+      {
+        "groupEmail": "gws-super-admins@company.com",
+        "requiredAttributes": ["security"],
+        "autoApproval": false,
+        "maxDurationMinutes": 60,
+        "requiredApprovals": 2,
+        "allowBreakGlass": true
+      },
+      {
+        "groupEmail": "gws-user-admins@company.com",
+        "requiredAttributes": ["oncall"],
+        "autoApproval": false,
+        "maxDurationMinutes": 120,
+        "requiredApprovals": 1,
+        "allowBreakGlass": false
+      },
+      {
+        "groupEmail": "gws-billing-leads@company.com",
+        "requiredAttributes": ["readonly"],
+        "autoApproval": false,
+        "maxDurationMinutes": 120,
+        "requiredApprovals": 1,
+        "allowBreakGlass": false
+      },
+      {
+        "groupEmail": "gws-security-ops@company.com",
+        "requiredAttributes": ["cdt", "security"],
+        "autoApproval": false,
+        "maxDurationMinutes": 120,
+        "requiredApprovals": 1,
+        "allowBreakGlass": true
+      }
+    ]
+  }
+}

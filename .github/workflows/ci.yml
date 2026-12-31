@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate standardized PAM Governance Packs
+        run: npm run pam-pack -- validate governance-pack/presets/soc2-type2.pack.json governance-pack/presets/iso27001.pack.json governance-pack/presets/dora-nis2.pack.json
+
+      - name: Run backend security & API tests
+        run: npm test
+
+      - name: Type-check and build workspaces
+        run: npm run build

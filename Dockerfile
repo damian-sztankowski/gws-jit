@@ -38,8 +38,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY backend/package.json ./backend/
 
-# Install only production dependencies
-RUN npm ci --workspace=backend --omit=dev --ignore-scripts
+# Install only production dependencies and clear npm cache to minimize image footprint
+RUN npm ci --workspace=backend --omit=dev --ignore-scripts && npm cache clean --force
 
 # Copy compiled backend dist folder
 COPY --from=backend-builder /app/backend/dist ./backend/dist
@@ -47,13 +47,15 @@ COPY --from=backend-builder /app/backend/dist ./backend/dist
 # Copy built frontend dist folder
 COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
-# Copy system README and USER_MANUAL for in-app documentation viewer
+# Copy system README, USER_MANUAL, and standardized PAM Governance Packs
 COPY README.md USER_MANUAL.md ./
-# Set file ownership and run as non-root user for security container hardening
-RUN chown -R node:node /app
+COPY governance-pack/ ./governance-pack/
+# Prepare writable data directory and run as non-root user for security container hardening
+RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 
-# Expose backend port
+# Expose backend port and enforce production runtime posture
+ENV NODE_ENV=production
 ENV PORT=8080
 EXPOSE 8080
 

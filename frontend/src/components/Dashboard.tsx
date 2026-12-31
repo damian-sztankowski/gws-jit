@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
-import { Clock, Check, X, Plus, Zap } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Check, X, Plus } from 'lucide-react';
 import { JitRequest, User, SpaceConfig, GroupJitPolicy } from '../types.ts';
 import { getAuthHeaders } from '../api.ts';
+import { formatRelativeDuration, formatTimestampInZone } from '../time.ts';
 import { Modal, ConfirmDialog } from './Modal.tsx';
 
 interface DashboardProps {
@@ -14,7 +15,7 @@ interface DashboardProps {
   globalPolicies?: GroupJitPolicy[];
 }
 
-function SessionTimer({
+function LeaseTimer({
   expiresAt,
   durationMinutes,
   onExpired
@@ -29,46 +30,56 @@ function SessionTimer({
   };
 
   const [remainingMs, setRemainingMs] = useState(computeRemaining);
+  const expiredFiredRef = useRef(false);
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
 
   useEffect(() => {
+    expiredFiredRef.current = false;
+    const initial = computeRemaining();
+    setRemainingMs(initial);
+
+    if (initial <= 0) {
+      expiredFiredRef.current = true;
+      onExpiredRef.current();
+      return;
+    }
+
     const timer = setInterval(() => {
       const next = computeRemaining();
       setRemainingMs(next);
       if (next <= 0) {
         clearInterval(timer);
-        onExpired();
+        if (!expiredFiredRef.current) {
+          expiredFiredRef.current = true;
+          onExpiredRef.current();
+        }
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [expiresAt]);
+  }, [expiresAt, durationMinutes]);
 
   const totalMs = Math.max(durationMinutes * 60 * 1000, 1);
   const pct = Math.min(100, Math.max(0, (remainingMs / totalMs) * 100));
   const remainingMins = remainingMs / 60000;
+  const urgency = remainingMins <= 5 ? 'urgent' : remainingMins <= 15 ? 'warn' : '';
 
   const hours = Math.floor(remainingMs / 3600000);
   const minutes = Math.floor((remainingMs / 60000) % 60);
   const seconds = Math.floor((remainingMs / 1000) % 60);
   const pad = (n: number) => String(n).padStart(2, '0');
-
-  const urgencyClass =
-    remainingMins <= 5 ? 'urgent' : remainingMins <= 15 ? 'warn' : '';
+  const label = `${hours > 0 ? `${pad(hours)}:` : ''}${pad(minutes)}:${pad(seconds)}`;
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
-      <div className="ttl-track" aria-hidden="true" style={{ flex: 1 }}>
+    <div className="ttl-bar-row">
+      <div className="ttl-track" aria-hidden="true">
         <div
-          className={`ttl-fill ${urgencyClass ? `ttl-fill--${urgencyClass}` : ''}`}
+          className={`ttl-fill ${urgency ? `ttl-fill--${urgency}` : ''}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span
-        className={`countdown-pill ${urgencyClass ? `countdown-pill--${urgencyClass}` : ''}`}
-        title="Remaining lease TTL"
-      >
-        <Clock size={11} />
-        {hours > 0 ? `${pad(hours)}:` : ''}
-        {pad(minutes)}:{pad(seconds)}
+      <span className={`ttl-readout ${urgency ? `ttl-readout--${urgency}` : ''}`}>
+        {label} left
       </span>
     </div>
   );
@@ -84,6 +95,7 @@ export default function Dashboard({
   globalPolicies = []
 }: DashboardProps) {
   const [revokeTarget, setRevokeTarget] = useState<JitRequest | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<JitRequest | null>(null);
   const [extendingId, setExtendingId] = useState<string | null>(null);
 
   const [reviewModal, setReviewModal] = useState<{
@@ -93,8 +105,7 @@ export default function Dashboard({
   const [reviewNote, setReviewNote] = useState('');
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
-  const activeRequests = requests.filter((r) => {
-    if (r.status !== 'ACTIVE') return false;
+  const matchesSpaceScope = (r: JitRequest) => {
     if (currentUser.role === 'REQUESTER') {
       return r.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
     }
@@ -102,20 +113,23 @@ export default function Dashboard({
       return !r.spaceId;
     }
     return r.spaceId === activeSpaceId;
-  });
+  };
+
+  const activeRequests = requests.filter((r) => r.status === 'ACTIVE' && matchesSpaceScope(r));
+
+  const scheduledRequests = requests
+    .filter((r) => r.status === 'SCHEDULED' && matchesSpaceScope(r))
+    .sort(
+      (a, b) =>
+        (Date.parse(a.scheduledStartAt || '') || 0) - (Date.parse(b.scheduledStartAt || '') || 0)
+    );
 
   const pendingRequests = requests.filter((r) => {
     if (r.status !== 'PENDING') return false;
     if (currentUser.role === 'ADMIN' || currentUser.role === 'APPROVER') {
       return true;
     }
-    if (currentUser.role === 'REQUESTER') {
-      return r.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
-    }
-    if (!activeSpaceId || activeSpaceId === 'global') {
-      return !r.spaceId;
-    }
-    return r.spaceId === activeSpaceId;
+    return matchesSpaceScope(r);
   });
 
   const resolvePolicyMaxDuration = (req: JitRequest): number => {
@@ -136,7 +150,7 @@ export default function Dashboard({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        showToast('Directory membership revoked.', 'success');
+        showToast('Membership revoked.', 'success');
         await fetchRequests();
       } else {
         showToast(data.error || 'Revocation failed.', 'error');
@@ -145,6 +159,26 @@ export default function Dashboard({
       showToast('Error communicating with server.', 'error');
     } finally {
       setRevokeTarget(null);
+    }
+  };
+
+  const handleCancel = async (id: string) => {
+    try {
+      const res = await fetch(`/api/requests/${id}/cancel`, {
+        method: 'POST',
+        headers: getAuthHeaders(true)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast('Scheduled grant cancelled.', 'info');
+        await fetchRequests();
+      } else {
+        showToast(data.error || 'Cancellation failed.', 'error');
+      }
+    } catch {
+      showToast('Error communicating with server.', 'error');
+    } finally {
+      setCancelTarget(null);
     }
   };
 
@@ -157,7 +191,7 @@ export default function Dashboard({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        showToast('Lease extended by +30m.', 'success');
+        showToast('Extended by 30 minutes.', 'success');
         await fetchRequests();
       } else {
         showToast(data.error || 'Failed to extend lease.', 'error');
@@ -188,12 +222,14 @@ export default function Dashboard({
         if (action === 'approve') {
           showToast(
             data.quorumPending
-              ? 'Recorded 1/2 peer approvals. Awaiting second independent reviewer.'
-              : 'Approved and provisioned in Workspace directory.',
+              ? 'Recorded 1 of 2 approvals. Waiting for a second reviewer.'
+              : data.request?.status === 'SCHEDULED'
+                ? 'Approved and queued for scheduled activation.'
+                : 'Approved and provisioned.',
             'success'
           );
         } else {
-          showToast('Elevation request denied.', 'info');
+          showToast('Request denied.', 'info');
         }
         setReviewModal(null);
         setReviewNote('');
@@ -216,26 +252,29 @@ export default function Dashboard({
 
   return (
     <>
-      {/* Block 1: Active Directory Grants */}
-      <section className="feed-block">
-        <div className="block-header">
+      {/* Active Access */}
+      <section className="surface-card">
+        <div className="card-header">
           <div>
-            <h3 className="card-title">Active directory grants</h3>
-            <p className="card-subtitle">Live group memberships scheduled for automatic revocation</p>
+            <h2 className="card-title">Active access</h2>
+            <p className="card-subtitle">
+              Temporary group memberships that will expire automatically
+            </p>
           </div>
-          <span className={`pill ${activeRequests.length > 0 ? 'pill-active' : 'pill-neutral'} tabular`}>
-            {activeRequests.length > 0 && <span className="pill-dot" />}
-            {activeRequests.length} ACTIVE
+          <span
+            className={`pill ${activeRequests.length > 0 ? 'pill-active' : 'pill-neutral'} tabular`}
+          >
+            {activeRequests.length} active
           </span>
         </div>
 
         {activeRequests.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-title">Zero standing elevations</div>
-            <span>All operator accounts are operating at baseline privileges.</span>
+            <div className="empty-state-title">No active access</div>
+            <span>No temporary elevations are active right now.</span>
           </div>
         ) : (
-          <div className="queue-list">
+          <div className="row-list">
             {activeRequests.map((req) => {
               const isOwner =
                 req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
@@ -251,40 +290,33 @@ export default function Dashboard({
                 req.durationMinutes + 30 <= maxAllowed;
 
               return (
-                <div key={req.id} className="session-row">
-                  <div className="session-top">
-                    <div>
-                      <div className="session-title-row">
-                        <span className="session-group">{req.groupName}</span>
-                        <span className="pill pill-neutral">{resolveSpaceLabel(req.spaceId)}</span>
-                        {req.isBreakGlass && (
-                          <span className="pill pill-denied">
-                            <Zap size={10} />
-                            BREAK-GLASS
-                          </span>
-                        )}
-                        {req.ticketId && (
-                          <span className="tag-chip">{req.ticketId}</span>
-                        )}
+                <div key={req.id} className="lease-row">
+                  <div className="lease-top">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="lease-heading">
+                        <span className="lease-group">{req.groupName}</span>
+                        {req.isBreakGlass && <span className="pill pill-denied">Break-glass</span>}
                       </div>
-                      <div className="session-meta">
-                        <span>Principal: <code className="text-mono">{req.requesterEmail}</code></span>
-                        {req.approverEmail && (
-                          <span>Authorized: <code className="text-mono">{req.approverEmail}</code></span>
-                        )}
+                      <div className="lease-meta">
+                        <span>{req.requesterEmail}</span>
+                        {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
+                        {req.ticketId && <span>Ticket: {req.ticketId}</span>}
+                        {req.grantType === 'RECURRING_INSTANCE' && <span>Recurring schedule</span>}
+                        {req.sourceOrphanFindingId && <span>Converted from orphan</span>}
+                        {req.approverEmail && <span>Approved by {req.approverEmail}</span>}
                       </div>
                     </div>
 
-                    <div className="session-actions">
+                    <div className="lease-actions">
                       {canExtend && (
                         <button
                           type="button"
                           className="btn btn-secondary btn-sm tabular"
                           disabled={extendingId === req.id}
                           onClick={() => handleExtend(req.id)}
-                          title="Extend lease by 30 minutes"
+                          title="Extend access by 30 minutes"
                         >
-                          <Plus size={12} />
+                          <Plus size={13} />
                           30m
                         </button>
                       )}
@@ -300,10 +332,10 @@ export default function Dashboard({
                     </div>
                   </div>
 
-                  <div className="session-reason">{req.justification}</div>
+                  <p className="lease-note">{req.justification}</p>
 
                   {req.expiresAt && (
-                    <SessionTimer
+                    <LeaseTimer
                       expiresAt={req.expiresAt}
                       durationMinutes={req.durationMinutes}
                       onExpired={fetchRequests}
@@ -316,74 +348,166 @@ export default function Dashboard({
         )}
       </section>
 
-      {/* Block 2: Custody Approval Queue */}
-      <section className="feed-block">
-        <div className="block-header">
+      {/* Scheduled Windows */}
+      <section className="surface-card">
+        <div className="card-header">
           <div>
-            <h3 className="card-title">Custody approval queue</h3>
-            <p className="card-subtitle">Requests awaiting independent peer verification</p>
+            <h2 className="card-title">Scheduled windows</h2>
+            <p className="card-subtitle">
+              Approved future grants queued to activate and expire automatically
+            </p>
           </div>
-          <span className={`pill ${pendingRequests.length > 0 ? 'pill-pending' : 'pill-neutral'} tabular`}>
-            {pendingRequests.length > 0 && <span className="pill-dot" />}
-            {pendingRequests.length} PENDING
+          <span
+            className={`pill ${scheduledRequests.length > 0 ? 'pill-scheduled' : 'pill-neutral'} tabular`}
+          >
+            {scheduledRequests.length} scheduled
+          </span>
+        </div>
+
+        {scheduledRequests.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-state-title">No scheduled windows</div>
+            <span>Approved future maintenance windows will appear here until they start.</span>
+          </div>
+        ) : (
+          <div className="row-list">
+            {scheduledRequests.map((req) => {
+              const isOwner =
+                req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
+              const canCancel =
+                isOwner ||
+                currentUser.role === 'ADMIN' ||
+                currentUser.role === 'APPROVER';
+              const startsInMs = req.scheduledStartAt
+                ? Date.parse(req.scheduledStartAt) - Date.now()
+                : 0;
+
+              return (
+                <div key={req.id} className="lease-row">
+                  <div className="lease-top">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="lease-heading">
+                        <span className="lease-group">{req.groupName}</span>
+                        <span className="pill pill-scheduled">
+                          {startsInMs > 0
+                            ? `Starts in ${formatRelativeDuration(startsInMs)}`
+                            : 'Starting soon'}
+                        </span>
+                      </div>
+                      <div className="lease-meta tabular">
+                        <span>{req.requesterEmail}</span>
+                        {req.scheduledStartAt && (
+                          <span title={`UTC: ${req.scheduledStartAt}`}>
+                            {formatTimestampInZone(req.scheduledStartAt, req.timeZone)} ({req.durationMinutes}m)
+                          </span>
+                        )}
+                        {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
+                        {req.ticketId && <span>Ticket: {req.ticketId}</span>}
+                        {req.sourceOrphanFindingId && <span>Converted from orphan</span>}
+                      </div>
+                    </div>
+
+                    <div className="lease-actions">
+                      {canCancel && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setCancelTarget(req)}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="lease-note">{req.justification}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Pending Approvals */}
+      <section className="surface-card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">Pending approvals</h2>
+            <p className="card-subtitle">Requests waiting for peer review</p>
+          </div>
+          <span
+            className={`pill ${pendingRequests.length > 0 ? 'pill-pending' : 'pill-neutral'} tabular`}
+          >
+            {pendingRequests.length} pending
           </span>
         </div>
 
         {pendingRequests.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-title">Approval queue clear</div>
-            <span>No pending elevation requests require peer review.</span>
+            <div className="empty-state-title">Nothing waiting</div>
+            <span>All access requests have been reviewed.</span>
           </div>
         ) : (
-          <div className="queue-list">
+          <div className="row-list">
             {pendingRequests.map((req) => {
               const isSelfRequest =
                 req.requesterEmail.toLowerCase() === currentUser.email.toLowerCase();
               const approvals = req.approvals || [];
               const requiredCount =
-                req.requiredApprovals && req.requiredApprovals >= 2
-                  ? req.requiredApprovals
-                  : 1;
+                req.requiredApprovals && req.requiredApprovals >= 2 ? req.requiredApprovals : 1;
               const alreadyApprovedByMe = approvals.some(
                 (a) => a.approverEmail.toLowerCase() === currentUser.email.toLowerCase()
               );
 
               return (
-                <div key={req.id} className="session-row">
-                  <div className="session-top">
-                    <div>
-                      <div className="session-title-row">
-                        <span className="session-group">{req.groupName}</span>
-                        <span className="pill pill-neutral">{resolveSpaceLabel(req.spaceId)}</span>
-                        {req.ticketId && (
-                          <span className="tag-chip">{req.ticketId}</span>
-                        )}
-                        {requiredCount >= 2 && (
+                <div key={req.id} className="lease-row">
+                  <div className="lease-top">
+                    <div style={{ minWidth: 0 }}>
+                      <div className="lease-heading">
+                        <span className="lease-group">{req.groupName}</span>
+                        {requiredCount >= 2 ? (
                           <span className="pill pill-pending tabular">
-                            QUORUM {approvals.length}/{requiredCount}
+                            {approvals.length}/{requiredCount} approved
+                          </span>
+                        ) : req.scheduledStartAt ? (
+                          <span className="pill pill-scheduled">Scheduled</span>
+                        ) : null}
+                      </div>
+                      <div className="lease-meta tabular">
+                        <span>{req.requesterEmail}</span>
+                        <span>{req.durationMinutes}m</span>
+                        {req.scheduledStartAt && (
+                          <span>
+                            Starts {formatTimestampInZone(req.scheduledStartAt, req.timeZone)}
                           </span>
                         )}
-                      </div>
-                      <div className="session-meta tabular">
-                        <span>Requester: <code className="text-mono">{req.requesterEmail}</code></span>
-                        <span>TTL: {req.durationMinutes}m</span>
+                        {req.spaceId && <span>Space: {resolveSpaceLabel(req.spaceId)}</span>}
+                        {req.ticketId && <span>Ticket: {req.ticketId}</span>}
                         {approvals.length > 0 && (
                           <span>
-                            1st peer: <code className="text-mono">{approvals.map((a) => a.approverEmail).join(', ')}</code>
+                            First reviewer: {approvals.map((a) => a.approverEmail).join(', ')}
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="session-actions">
+                    <div className="lease-actions">
                       {isSelfRequest ? (
-                        <span className="pill pill-pending" title="Self-approval blocked">
-                          SELF-REQUEST · AWAITING PEER
-                        </span>
+                        <>
+                          <span className="text-muted" style={{ fontSize: '0.84rem' }}>
+                            Waiting for peer
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setCancelTarget(req)}
+                          >
+                            Cancel
+                          </button>
+                        </>
                       ) : alreadyApprovedByMe ? (
                         <span className="pill pill-active">
-                          <Check size={11} />
-                          RECORDED (1/{requiredCount})
+                          <Check size={13} />
+                          Approved ({approvals.length}/{requiredCount})
                         </span>
                       ) : isAuthorizedToApprove ? (
                         <>
@@ -395,7 +519,7 @@ export default function Dashboard({
                               setReviewModal({ request: req, action: 'approve' });
                             }}
                           >
-                            <Check size={12} />
+                            <Check size={14} />
                             Approve
                           </button>
                           <button
@@ -406,19 +530,19 @@ export default function Dashboard({
                               setReviewModal({ request: req, action: 'deny' });
                             }}
                           >
-                            <X size={12} />
+                            <X size={14} />
                             Deny
                           </button>
                         </>
                       ) : (
-                        <span className="text-muted" style={{ fontSize: '0.72rem' }}>
-                          Approver required
+                        <span className="text-muted" style={{ fontSize: '0.84rem' }}>
+                          Waiting for approver
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="session-reason">{req.justification}</div>
+                  <p className="lease-note">{req.justification}</p>
                 </div>
               );
             })}
@@ -429,11 +553,7 @@ export default function Dashboard({
       <Modal
         open={Boolean(reviewModal)}
         onClose={() => setReviewModal(null)}
-        title={
-          reviewModal?.action === 'approve'
-            ? 'Authorize directory elevation'
-            : 'Deny directory elevation'
-        }
+        title={reviewModal?.action === 'approve' ? 'Approve request' : 'Deny request'}
         description={
           reviewModal
             ? `${reviewModal.request.requesterEmail} → ${reviewModal.request.groupEmail} (${reviewModal.request.durationMinutes}m)`
@@ -453,31 +573,53 @@ export default function Dashboard({
               type="submit"
               form="peer-review-form"
               className={`btn ${
-                reviewModal?.action === 'deny' ? 'btn-danger-solid' : 'btn-cobalt'
+                reviewModal?.action === 'deny' ? 'btn-danger-solid' : 'btn-primary'
               }`}
               disabled={reviewSubmitting}
             >
               {reviewSubmitting
-                ? 'Recording...'
+                ? 'Saving...'
                 : reviewModal?.action === 'approve'
-                  ? 'Confirm authorization'
-                  : 'Confirm denial'}
+                  ? reviewModal.request.scheduledStartAt
+                    ? 'Approve & schedule'
+                    : 'Approve'
+                  : 'Deny'}
             </button>
           </>
         }
       >
         {reviewModal && (
           <form id="peer-review-form" onSubmit={submitReviewDecision} className="stack-md">
-            <div className="session-reason">
-              <div className="eyebrow" style={{ marginBottom: '0.2rem' }}>
-                Justification {reviewModal.request.ticketId ? `· ${reviewModal.request.ticketId}` : ''}
+            <div className="callout">
+              <div>
+                <div
+                  className="text-muted"
+                  style={{ fontSize: '0.72rem', marginBottom: '0.2rem' }}
+                >
+                  Justification
+                  {reviewModal.request.ticketId ? ` · ${reviewModal.request.ticketId}` : ''}
+                </div>
+                <div style={{ color: 'var(--text-primary)' }}>
+                  {reviewModal.request.justification}
+                </div>
+                {reviewModal.request.scheduledStartAt && (
+                  <div
+                    className="text-mono text-muted"
+                    style={{ fontSize: '0.72rem', marginTop: '0.35rem' }}
+                  >
+                    Scheduled start:{' '}
+                    {formatTimestampInZone(
+                      reviewModal.request.scheduledStartAt,
+                      reviewModal.request.timeZone
+                    )}
+                  </div>
+                )}
               </div>
-              <div>{reviewModal.request.justification}</div>
             </div>
 
             <div className="field">
               <label htmlFor="review-note" className="field-label">
-                Audit review note {reviewModal.action === 'deny' ? '(recommended)' : '(optional)'}
+                Review note {reviewModal.action === 'deny' ? '(recommended)' : '(optional)'}
               </label>
               <textarea
                 id="review-note"
@@ -486,8 +628,8 @@ export default function Dashboard({
                 maxLength={500}
                 placeholder={
                   reviewModal.action === 'approve'
-                    ? 'Verification context for the audit ledger...'
-                    : 'Reason for rejecting this elevation...'
+                    ? 'Optional context for the audit log...'
+                    : 'Reason for denying this request...'
                 }
                 value={reviewNote}
                 onChange={(e) => setReviewNote(e.target.value)}
@@ -499,16 +641,30 @@ export default function Dashboard({
 
       <ConfirmDialog
         open={Boolean(revokeTarget)}
-        title="Revoke directory membership?"
+        title="Revoke active lease?"
         message={
           revokeTarget
-            ? `Immediately strip ${revokeTarget.requesterEmail} from ${revokeTarget.groupEmail} ahead of scheduled expiration?`
+            ? `Remove ${revokeTarget.requesterEmail} from ${revokeTarget.groupEmail} immediately?`
             : ''
         }
-        confirmLabel="Revoke immediately"
+        confirmLabel="Revoke"
         tone="danger"
         onConfirm={() => revokeTarget && handleRevoke(revokeTarget.id)}
         onCancel={() => setRevokeTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Cancel scheduled grant?"
+        message={
+          cancelTarget
+            ? `Cancel ${cancelTarget.status.toLowerCase()} grant for ${cancelTarget.requesterEmail} → ${cancelTarget.groupEmail}?`
+            : ''
+        }
+        confirmLabel="Cancel grant"
+        tone="danger"
+        onConfirm={() => cancelTarget && handleCancel(cancelTarget.id)}
+        onCancel={() => setCancelTarget(null)}
       />
     </>
   );

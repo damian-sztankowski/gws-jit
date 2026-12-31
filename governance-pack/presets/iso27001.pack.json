@@ -1,0 +1,60 @@
+{
+  "apiVersion": "gws-jit.pam/v1",
+  "kind": "PamGovernancePack",
+  "metadata": {
+    "name": "iso27001-2022-baseline",
+    "version": "1.0.0",
+    "complianceProfile": "ISO27001",
+    "description": "ISO/IEC 27001:2022 A.5.15 & A.5.18 access lifecycle pack with 60d recertification, 45d dormancy detection, and 60d recurring PAM limits."
+  },
+  "spec": {
+    "attestationIntervalDays": 60,
+    "eligibleAttributes": ["oncall", "cdt", "security", "readonly"],
+    "governance": {
+      "complianceProfile": "ISO27001",
+      "sweepIntervalHours": 12,
+      "staleAccountDays": 45,
+      "remediationGraceHours": 48,
+      "autoRemediateSuspended": true,
+      "autoRemediateOverdueOrphans": false,
+      "maxWaiverDays": 30,
+      "maxScheduledLeadDays": 21,
+      "maxRecurringSpanDays": 60,
+      "protectedPrincipals": ["superadmin@company.com"]
+    },
+    "globalGroupPolicies": [
+      {
+        "groupEmail": "gws-super-admins@company.com",
+        "requiredAttributes": ["security"],
+        "autoApproval": false,
+        "maxDurationMinutes": 60,
+        "requiredApprovals": 2,
+        "allowBreakGlass": true
+      },
+      {
+        "groupEmail": "gws-user-admins@company.com",
+        "requiredAttributes": ["oncall"],
+        "autoApproval": false,
+        "maxDurationMinutes": 120,
+        "requiredApprovals": 1,
+        "allowBreakGlass": false
+      },
+      {
+        "groupEmail": "gws-billing-leads@company.com",
+        "requiredAttributes": ["readonly"],
+        "autoApproval": false,
+        "maxDurationMinutes": 60,
+        "requiredApprovals": 1,
+        "allowBreakGlass": false
+      },
+      {
+        "groupEmail": "gws-security-ops@company.com",
+        "requiredAttributes": ["cdt", "security"],
+        "autoApproval": false,
+        "maxDurationMinutes": 120,
+        "requiredApprovals": 2,
+        "allowBreakGlass": true
+      }
+    ]
+  }
+}
